@@ -175,9 +175,11 @@ export default function Cse() {
         let gpaCredits = 0;
         let totalQualityPoints = 0;
         let unlockedCount = 0;
+        let totalCredits = 0;
 
         allCourses.forEach((course) => {
             const grade = completed[course.code];
+            totalCredits += course.credits;
             if (grade) {
                 if (grade !== 'F' && course.credits > 0) {
                     earnedCredits += course.credits;
@@ -192,7 +194,7 @@ export default function Cse() {
         });
 
         const cgpa = gpaCredits > 0 ? (totalQualityPoints / gpaCredits).toFixed(2) : '0.00';
-        return { earnedCredits, cgpa, unlockedCount };
+        return { earnedCredits, cgpa, unlockedCount, totalCredits };
     }, [allCourses, completed]);
 
     const getRelationState = (code) => {
@@ -228,8 +230,13 @@ export default function Cse() {
         ? activeCourse.hp.filter((reqCode) => !isCoursePassed(reqCode))
         : [];
 
+    const visibleCount = SEMESTERS.reduce(
+        (n, s) => n + s.courses.filter(matchesFilter).length,
+        0
+    );
+
     return (
-        <section className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+        <section className="max-w-7xl mx-auto px-4 py-8 space-y-5">
             <StatsHeader
                 department="CSE"
                 combination="ENG091 + MAT092 Combination"
@@ -254,6 +261,31 @@ export default function Cse() {
                 unlocks={activeCourse ? unlocksMap[activeCourse.code] : null}
                 onClear={() => setFocusedCode(null)}
             />
+
+            {visibleCount === 0 && (
+                <div className="bg-base-100/90 border border-dashed border-base-300 rounded-2xl p-10 text-center space-y-3 fade-up">
+                    <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
+                            <circle cx="11" cy="11" r="7" />
+                            <path d="m21 21-4.3-4.3" />
+                        </svg>
+                    </div>
+                    <h2 className="font-bold text-lg">No courses found</h2>
+                    <p className="text-sm text-base-content/65">
+                        Nothing matches your current search or filter. Try a different keyword or show all courses.
+                    </p>
+                    <button
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                            setSearchQuery('');
+                            setFilterMode('all');
+                        }}
+                    >
+                        Clear filters
+                    </button>
+                </div>
+            )}
 
             <div className="space-y-4">
                 {SEMESTERS.map((semester) => (

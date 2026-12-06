@@ -189,32 +189,38 @@ export const SEMESTERS = [
 export const CATEGORY_STYLES = {
     'gened': {
         label: 'GenEd',
-        card: 'bg-amber-100/90 border-amber-400 text-amber-950 dark:bg-amber-950/35 dark:border-amber-700/70 dark:text-amber-100',
+        card: 'bg-amber-50 border-amber-200 text-amber-950 dark:bg-amber-400/[0.07] dark:border-amber-400/25 dark:text-amber-50',
+        bar: 'bg-amber-400',
         dot: 'bg-amber-300 border-amber-500',
     },
     'gened-noncredit': {
         label: 'GenEd (Non-credit)',
-        card: 'bg-amber-100/70 border-dashed border-amber-500 text-amber-950 dark:bg-amber-950/25 dark:border-amber-600 dark:text-amber-100',
+        card: 'bg-amber-50/60 border-dashed border-amber-300 text-amber-950 dark:bg-amber-400/[0.04] dark:border-amber-400/30 dark:text-amber-50',
+        bar: 'bg-amber-300',
         dot: 'bg-amber-200 border-dashed border-amber-600',
     },
     'school-core': {
         label: 'School Core',
-        card: 'bg-sky-100/90 border-sky-400 text-sky-950 dark:bg-sky-950/40 dark:border-sky-700/70 dark:text-sky-100',
+        card: 'bg-sky-50 border-sky-200 text-sky-950 dark:bg-sky-400/[0.07] dark:border-sky-400/25 dark:text-sky-50',
+        bar: 'bg-sky-400',
         dot: 'bg-sky-300 border-sky-500',
     },
     'program-core': {
         label: 'Program Core',
         card: 'bg-base-100 border-base-300 text-base-content',
+        bar: 'bg-base-content/40',
         dot: 'bg-base-100 border-base-content/50',
     },
     'elective': {
         label: 'Program Elective',
-        card: 'bg-purple-100/90 border-purple-400 text-purple-950 dark:bg-purple-950/35 dark:border-purple-700/70 dark:text-purple-100',
+        card: 'bg-purple-50 border-purple-200 text-purple-950 dark:bg-purple-400/[0.07] dark:border-purple-400/25 dark:text-purple-50',
+        bar: 'bg-purple-400',
         dot: 'bg-purple-300 border-purple-500',
     },
     'thesis': {
         label: 'Thesis / Project / Internship',
-        card: 'bg-rose-100/90 border-rose-400 text-rose-950 dark:bg-rose-950/35 dark:border-rose-700/70 dark:text-rose-100',
+        card: 'bg-rose-50 border-rose-200 text-rose-950 dark:bg-rose-400/[0.07] dark:border-rose-400/25 dark:text-rose-50',
+        bar: 'bg-rose-400',
         dot: 'bg-rose-300 border-rose-500',
     },
 };

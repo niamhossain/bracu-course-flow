@@ -1,6 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CATEGORY_STYLES, GENED_SLOTS, GENED_STREAMS, GRADE_POINTS } from '../../data/cseData';
 
+function LockIcon({ className = 'w-3 h-3' }) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+    );
+}
+
 export default function CourseCard({
     course,
     grade,
@@ -19,6 +29,7 @@ export default function CourseCard({
     const [menuOpen, setMenuOpen] = useState(false);
     const [customMode, setCustomMode] = useState(false);
     const [customCode, setCustomCode] = useState('');
+    const [customError, setCustomError] = useState('');
     const dropdownRef = useRef(null);
 
     useEffect(() => {
@@ -41,15 +52,17 @@ export default function CourseCard({
     let cardColorClass = catStyle.card;
     if (passed) {
         cardColorClass =
-            'bg-emerald-100 border-emerald-500 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400 dark:text-emerald-50 shadow-2xs';
+            'bg-emerald-50 border-emerald-400 text-emerald-950 dark:bg-emerald-500/15 dark:border-emerald-500/60 dark:text-emerald-50';
     } else if (failed) {
         cardColorClass = 'bg-error/15 border-error text-base-content';
     } else if (isLocked) {
-        cardColorClass = `${catStyle.card} opacity-65 cursor-not-allowed`;
+        cardColorClass = `${catStyle.card} opacity-60 saturate-50 cursor-not-allowed`;
     }
 
+    const accentBar = passed ? 'bg-emerald-500' : failed ? 'bg-error' : catStyle.bar;
+
     let relationRing = '';
-    if (relation === 'selected') relationRing = 'ring-2 ring-primary';
+    if (relation === 'selected') relationRing = 'ring-2 ring-primary ring-offset-2 ring-offset-base-100 shadow-lg';
     else if (relation === 'hard-prereq') relationRing = 'ring-2 ring-error';
     else if (relation === 'soft-prereq') relationRing = 'ring-2 ring-warning';
     else if (relation === 'hard-unlock' || relation === 'soft-unlock') relationRing = 'ring-2 ring-success';
@@ -136,32 +149,38 @@ export default function CourseCard({
         onGenEdSelect(course.code, { stream: streamKey, code: pickedCode });
         setMenuOpen(false);
         setCustomMode(false);
+        setCustomError('');
     };
 
     const handleCustomSubmit = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        setCustomError('');
         const cleaned = customCode.trim().toUpperCase();
-        if (!cleaned) return;
+        if (!cleaned) {
+            setCustomError('Enter a course code.');
+            return;
+        }
         if (cleaned.startsWith('CSE')) {
-            alert('GenEd electives must be outside the CSE department.');
+            setCustomError('GenEd electives must be outside the CSE department.');
             return;
         }
         const alreadyPicked = Object.entries(allGenEdSelections).some(
             ([slotId, val]) => slotId !== course.code && val?.code === cleaned
         );
         if (alreadyPicked) {
-            alert(`${cleaned} is already selected in another GenEd card.`);
+            setCustomError(`${cleaned} is already selected in another GenEd card.`);
             return;
         }
         const extCheck = getStreamAvailability('external');
         if (extCheck.disabled) {
-            alert(extCheck.reason);
+            setCustomError(extCheck.reason);
             return;
         }
         onGenEdSelect(course.code, { stream: 'external', code: cleaned });
         setCustomMode(false);
         setCustomCode('');
+        setCustomError('');
         setMenuOpen(false);
     };
 
@@ -183,17 +202,19 @@ export default function CourseCard({
             onMouseEnter={() => onHover(course.code)}
             onMouseLeave={onLeave}
             onClick={handleCardClick}
-            className={`group relative rounded-xl border p-3.5 transition-colors transition-opacity duration-150 flex flex-col justify-between select-none ${menuOpen ? 'z-30' : ''
-                } ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer'} ${cardColorClass} ${relationRing}`}
+            className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen ? 'z-30' : ''
+                } ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'} ${cardColorClass} ${relationRing}`}
         >
+            <span aria-hidden="true" className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`} />
+
             {/* Top Row: Code + Status */}
             <div>
                 <div className="flex items-start justify-between gap-2">
                     <div>
-                        <h3 className="font-bold text-sm tracking-tight leading-snug">
+                        <h3 className="font-mono font-bold text-sm tracking-tight leading-snug">
                             {selectedCode ? selectedCode : course.code}
                         </h3>
-                        <p className="text-xs opacity-80 line-clamp-2 mt-0.5 min-h-[2rem]">
+                        <p className="text-xs opacity-70 line-clamp-2 mt-0.5 min-h-[2rem] leading-snug">
                             {selectedCode && genEdSelection?.stream
                                 ? genEdSelection.stream === 'external'
                                     ? 'GenEd Elective (Outside CSE)'
@@ -203,18 +224,30 @@ export default function CourseCard({
                     </div>
 
                     <div className="flex flex-col items-end gap-1 shrink-0">
+                        <button
+                            type="button"
+                            aria-label={`Show prerequisites for ${course.code}`}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onHover(course.code);
+                            }}
+                            onFocus={() => onHover(course.code)}
+                            className="hidden pointer-coarse:flex items-center justify-center w-6 h-6 rounded-full text-sm opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                            ⓘ
+                        </button>
                         {passed ? (
-                            <span className="badge badge-xs badge-success font-semibold">✓ Done</span>
+                            <span className="badge badge-xs badge-success badge-soft font-semibold">✓ Done</span>
                         ) : failed ? (
-                            <span className="badge badge-xs badge-error font-semibold">Retake</span>
+                            <span className="badge badge-xs badge-error badge-soft font-semibold">Retake</span>
                         ) : isLocked ? (
-                            <span className="badge badge-xs badge-ghost gap-1 opacity-85">🔒 Locked</span>
+                            <span className="badge badge-xs badge-ghost gap-1 opacity-85"><LockIcon className="w-2.5 h-2.5" /> Locked</span>
                         ) : needsSelection ? (
-                            <span className="badge badge-xs badge-warning badge-outline font-medium">
+                            <span className="badge badge-xs badge-warning badge-soft font-medium">
                                 Select
                             </span>
                         ) : !course.isMilestone ? (
-                            <span className="badge badge-xs badge-info badge-outline font-medium">Ready</span>
+                            <span className="badge badge-xs badge-info badge-soft font-medium">Ready</span>
                         ) : (
                             <span className="badge badge-xs badge-ghost opacity-70">0 Cr</span>
                         )}
@@ -225,25 +258,39 @@ export default function CourseCard({
                 {isGenEdSlot && (
                     <div ref={dropdownRef} className="relative mt-2" onClick={(e) => e.stopPropagation()}>
                         {customMode ? (
-                            <form onSubmit={handleCustomSubmit} className="flex items-center gap-1">
-                                <input
-                                    type="text"
-                                    value={customCode}
-                                    onChange={(e) => setCustomCode(e.target.value)}
-                                    placeholder="e.g. ARC101"
-                                    className="input input-bordered input-xs w-full bg-base-100 text-base-content uppercase"
-                                    autoFocus
-                                />
-                                <button type="submit" className="btn btn-xs btn-primary px-2">
-                                    Set
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setCustomMode(false)}
-                                    className="btn btn-xs btn-ghost px-1.5"
-                                >
-                                    ✕
-                                </button>
+                            <form onSubmit={handleCustomSubmit} className="space-y-1">
+                                <div className="flex items-center gap-1">
+                                    <input
+                                        type="text"
+                                        value={customCode}
+                                        onChange={(e) => {
+                                            setCustomCode(e.target.value);
+                                            if (customError) setCustomError('');
+                                        }}
+                                        placeholder="e.g. ARC101"
+                                        aria-invalid={Boolean(customError)}
+                                        className={`input input-bordered input-xs w-full bg-base-100 text-base-content uppercase ${customError ? 'input-error' : ''}`}
+                                        autoFocus
+                                    />
+                                    <button type="submit" className="btn btn-xs btn-primary px-2">
+                                        Set
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCustomMode(false);
+                                            setCustomError('');
+                                        }}
+                                        className="btn btn-xs btn-ghost px-1.5"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                                {customError && (
+                                    <p role="alert" className="text-[11px] leading-snug text-error bg-base-100 rounded-md px-2 py-1 border border-error/30">
+                                        {customError}
+                                    </p>
+                                )}
                             </form>
                         ) : (
                             <>
@@ -259,7 +306,7 @@ export default function CourseCard({
                                 </button>
 
                                 {menuOpen && (
-                                    <div className="absolute left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-xl bg-base-100 text-base-content border border-base-300 shadow-xl z-40 p-1.5 space-y-2 text-xs">
+                                    <div className="absolute left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-xl bg-base-100 text-base-content border border-base-300 shadow-2xl z-40 p-2 space-y-2 text-xs">
                                         {selectedCode && (
                                             <button
                                                 type="button"
@@ -284,14 +331,14 @@ export default function CourseCard({
                                                     <div
                                                         title={streamStatus.disabled ? streamStatus.reason : ''}
                                                         className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center justify-between ${streamStatus.disabled
-                                                                ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
-                                                                : 'bg-base-200/70 text-base-content/70'
+                                                            ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
+                                                            : 'bg-base-200/70 text-base-content/70'
                                                             }`}
                                                     >
                                                         <span className="truncate">{streamObj.label}</span>
                                                         <span className="shrink-0 ml-1">
                                                             {totalInStream}/{streamObj.maxAllowed}
-                                                            {streamStatus.disabled ? ' 🔒' : ''}
+                                                            {streamStatus.disabled && <LockIcon className="w-2.5 h-2.5 inline ml-1 -mt-0.5" />}
                                                         </span>
                                                     </div>
 
@@ -314,14 +361,14 @@ export default function CourseCard({
                                                                         handlePickOption(streamKey, optCode);
                                                                     }}
                                                                     className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
-                                                                            ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
-                                                                            : isCurrent
-                                                                                ? 'bg-primary text-primary-content font-bold cursor-pointer'
-                                                                                : 'hover:bg-base-200 cursor-pointer'
+                                                                        ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                        : isCurrent
+                                                                            ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                            : 'hover:bg-base-200 cursor-pointer'
                                                                         }`}
                                                                 >
                                                                     <span>{optCode}</span>
-                                                                    {disabled && <span className="text-[10px]">🔒</span>}
+                                                                    {disabled && <LockIcon className="w-2.5 h-2.5" />}
                                                                 </button>
                                                             );
                                                         })}
@@ -346,12 +393,12 @@ export default function CourseCard({
                                                     setCustomMode(true);
                                                 }}
                                                 className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalAvailability.disabled
-                                                        ? 'opacity-40 text-base-content/50 cursor-not-allowed'
-                                                        : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
-                                                {externalAvailability.disabled && <span className="text-[10px]">🔒</span>}
+                                                {externalAvailability.disabled && <LockIcon className="w-2.5 h-2.5" />}
                                             </button>
                                         </div>
                                     </div>
@@ -363,7 +410,7 @@ export default function CourseCard({
             </div>
 
             {/* Bottom Row: Exact HP | SP Line + Grade Selector */}
-            <div className="mt-3 pt-2 border-t border-current/15 flex items-center justify-between gap-2 text-[11px]">
+            <div className="mt-3 pt-2 border-t border-current/10 flex items-center justify-between gap-2 text-[11px]">
                 <div
                     className="truncate font-mono opacity-85"
                     title={`HP: ${course.hp.join(', ') || '-'} | SP: ${course.sp.join(', ') || '-'}`}

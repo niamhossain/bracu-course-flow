@@ -18,13 +18,34 @@ export default function SemesterRow({
     if (visibleCourses.length === 0) return null;
 
     const totalSemesterCredits = semester.courses.reduce((sum, c) => sum + c.credits, 0);
+    const doneCount = semester.courses.filter((c) => isCoursePassed(c.code)).length;
+    const total = semester.courses.length;
+    const allDone = doneCount === total;
 
     return (
-        <div className="bg-base-100 border border-base-300 rounded-2xl p-4 shadow-2xs">
-            <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                    <span className="badge badge-neutral font-mono font-semibold">{semester.label}</span>
-                    <span className="text-xs text-base-content/60">{totalSemesterCredits} Credits</span>
+        <div className="bg-base-100/90 border border-base-300 rounded-2xl p-4 sm:p-5 shadow-xs fade-up">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div className="flex items-center gap-3">
+                    <span
+                        className={`flex items-center justify-center w-9 h-9 rounded-xl font-mono font-bold text-sm ${allDone ? 'bg-success text-success-content' : 'bg-primary/15 text-primary'
+                            }`}
+                    >
+                        {allDone ? '✓' : semester.id}
+                    </span>
+                    <div>
+                        <h2 className="font-bold leading-tight">{semester.label}</h2>
+                        <span className="text-xs text-base-content/60">{totalSemesterCredits} Credits</span>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 text-xs text-base-content/60">
+                    <progress
+                        className={`progress w-28 ${allDone ? 'progress-success' : 'progress-primary'}`}
+                        value={doneCount}
+                        max={total}
+                        aria-label={`${semester.label} progress`}
+                    />
+                    <span className="font-mono tabular-nums">{doneCount}/{total}</span>
                 </div>
             </div>
 
