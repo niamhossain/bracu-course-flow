@@ -1,16 +1,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { GRADE_POINTS, SEMESTERS } from '../data/cseData';
+import { GENED_STREAMS, GRADE_POINTS, SEMESTERS } from '../data/cseData';
 import StatsHeader from './courseflow/StatsHeader';
 import FilterControls from './courseflow/FilterControls';
 import InspectorBar from './courseflow/InspectorBar';
 import SemesterRow from './courseflow/SemesterRow';
 
 const STORAGE_KEY = 'brac_courseflow_cse_v1';
+const GENED_STORAGE_KEY = 'brac_courseflow_cse_gened_v1';
 
 export default function Cse() {
     const [completed, setCompleted] = useState(() => {
         try {
             const saved = localStorage.getItem(STORAGE_KEY);
+            return saved ? JSON.parse(saved) : {};
+        } catch {
+            return {};
+        }
+    });
+
+    const [genEdSelections, setGenEdSelections] = useState(() => {
+        try {
+            const saved = localStorage.getItem(GENED_STORAGE_KEY);
             return saved ? JSON.parse(saved) : {};
         } catch {
             return {};
@@ -28,6 +38,14 @@ export default function Cse() {
             // Ignore storage quota errors
         }
     }, [completed]);
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(GENED_STORAGE_KEY, JSON.stringify(genEdSelections));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }, [genEdSelections]);
 
     const allCourses = useMemo(() => SEMESTERS.flatMap((s) => s.courses), []);
 
@@ -60,12 +78,15 @@ export default function Cse() {
         return Boolean(grade && grade !== 'F');
     };
 
-    const getMissingHardPrereqs = (course, progressObj = completed) => {
-        return course.hp.filter((reqCode) => !isCoursePassed(reqCode, progressObj));
-    };
-
-    const isCourseUnlocked = (course, progressObj = completed) => {
-        return getMissingHardPrereqs(course, progressObj).length === 0;
+    const getCourseLockState = (course, progressObj = completed) => {
+        const missingHp = course.hp.filter((reqCode) => !isCoursePassed(reqCode, progressObj));
+        if (missingHp.length > 0) {
+            return {
+                locked: true,
+                reason: `Locked: Complete ${missingHp.join(', ')} first`,
+            };
+        }
+        return { locked: false, reason: '' };
     };
 
     const pruneInvalidCourses = (progressObj) => {
@@ -76,7 +97,7 @@ export default function Cse() {
             changed = false;
             for (const code of Object.keys(cleaned)) {
                 const course = courseMap[code];
-                if (course && !isCourseUnlocked(course, cleaned)) {
+                if (course && getCourseLockState(course, cleaned).locked) {
                     delete cleaned[code];
                     changed = true;
                 }
@@ -86,9 +107,39 @@ export default function Cse() {
         return cleaned;
     };
 
+    const handleGenEdSelect = (slotCode, selectionObj) => {
+        setGenEdSelections((prevSel) => {
+            const nextSel = { ...prevSel };
+            if (!selectionObj) {
+                delete nextSel[slotCode];
+            } else {
+                if (selectionObj.stream && GENED_STREAMS[selectionObj.stream]) {
+                    const otherCount = Object.entries(nextSel).filter(
+                        ([k, v]) => k !== slotCode && v?.stream === selectionObj.stream
+                    ).length;
+                    if (otherCount >= GENED_STREAMS[selectionObj.stream].maxAllowed) {
+                        return prevSel;
+                    }
+                }
+                nextSel[slotCode] = selectionObj;
+            }
+
+            if (!selectionObj) {
+                setCompleted((prevComp) => {
+                    const nextComp = { ...prevComp };
+                    delete nextComp[slotCode];
+                    return pruneInvalidCourses(nextComp);
+                });
+            }
+
+            return nextSel;
+        });
+    };
+
     const toggleCourse = (course) => {
         const currentlySelected = Boolean(completed[course.code]);
-        if (!currentlySelected && !isCourseUnlocked(course)) return;
+        if (!currentlySelected && getCourseLockState(course).locked) return;
+        if (!currentlySelected && course.isGenEdSlot && !genEdSelections[course.code]?.code) return;
 
         setCompleted((prev) => {
             const next = { ...prev };
@@ -115,6 +166,7 @@ export default function Cse() {
 
     const resetProgress = () => {
         setCompleted({});
+        setGenEdSelections({});
         setFocusedCode(null);
     };
 
@@ -134,7 +186,7 @@ export default function Cse() {
                     gpaCredits += course.credits;
                     totalQualityPoints += course.credits * GRADE_POINTS[grade];
                 }
-            } else if (!course.isMilestone && isCourseUnlocked(course)) {
+            } else if (!course.isMilestone && !getCourseLockState(course).locked) {
                 unlockedCount += 1;
             }
         });
@@ -158,18 +210,23 @@ export default function Cse() {
     const matchesFilter = (course) => {
         const q = searchQuery.trim().toLowerCase();
         if (q) {
-            const inCode = course.code.toLowerCase().includes(q);
+            const pickedCode = genEdSelections[course.code]?.code?.toLowerCase() || '';
+            const inCode = course.code.toLowerCase().includes(q) || pickedCode.includes(q);
             const inTitle = course.title.toLowerCase().includes(q);
             if (!inCode && !inTitle) return false;
         }
         if (filterMode === 'completed') return isCoursePassed(course.code);
-        if (filterMode === 'unlocked') return !isCoursePassed(course.code) && isCourseUnlocked(course);
-        if (filterMode === 'locked') return !isCoursePassed(course.code) && !isCourseUnlocked(course);
+        if (filterMode === 'unlocked')
+            return !isCoursePassed(course.code) && !getCourseLockState(course).locked;
+        if (filterMode === 'locked')
+            return !isCoursePassed(course.code) && getCourseLockState(course).locked;
         return true;
     };
 
     const activeCourse = focusedCode ? courseMap[focusedCode] : null;
-    const activeMissingHp = activeCourse ? getMissingHardPrereqs(activeCourse) : [];
+    const activeMissingHp = activeCourse
+        ? activeCourse.hp.filter((reqCode) => !isCoursePassed(reqCode))
+        : [];
 
     return (
         <section className="max-w-7xl mx-auto px-4 py-6 space-y-6">
@@ -185,7 +242,9 @@ export default function Cse() {
                 setFilterMode={setFilterMode}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
-                hasProgress={Object.keys(completed).length > 0}
+                hasProgress={
+                    Object.keys(completed).length > 0 || Object.keys(genEdSelections).length > 0
+                }
                 onReset={resetProgress}
             />
 
@@ -203,10 +262,11 @@ export default function Cse() {
                         semester={semester}
                         visibleCourses={semester.courses.filter(matchesFilter)}
                         completed={completed}
+                        genEdSelections={genEdSelections}
                         isCoursePassed={isCoursePassed}
-                        isCourseUnlocked={isCourseUnlocked}
-                        getMissingHardPrereqs={getMissingHardPrereqs}
+                        getCourseLockState={getCourseLockState}
                         getRelationState={getRelationState}
+                        onGenEdSelect={handleGenEdSelect}
                         onHover={setFocusedCode}
                         onLeave={() => setFocusedCode(null)}
                         onToggle={toggleCourse}

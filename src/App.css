@@ -3,3 +3,13 @@
 @plugin "daisyui" {
     themes: forest --default, emerald;
 }
+
+@custom-variant dark (&:where([data-theme=forest], [data-theme=forest] *));
+
+[data-theme="emerald"] {
+    color-scheme: light;
+}
+
+[data-theme="forest"] {
+    color-scheme: dark;
+}

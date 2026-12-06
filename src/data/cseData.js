@@ -14,6 +14,53 @@ export const GRADE_POINTS = {
     'F': 0.0,
 };
 
+export const GENED_SLOTS = ['GENED-1', 'GENED-2', 'GENED-3', 'GENED-4', 'GENED-5'];
+
+// 3 mandatory stream picks (1 each from Streams 3, 4, 5) + 2 free GenEd electives = 5 total slots
+export const GENED_STREAMS = {
+    stream2: {
+        id: 'stream2',
+        label: 'Stream 2: Math & Natural Sciences (Optional)',
+        minRequired: 0,
+        maxAllowed: 2,
+        courses: ['CHE101', 'BIO101', 'ENV103', 'GSC110'],
+    },
+    stream3: {
+        id: 'stream3',
+        label: 'Stream 3: Arts & Humanities',
+        minRequired: 1,
+        maxAllowed: 3,
+        courses: [
+            'HUM101', 'HUM102', 'HST102', 'HST103', 'HST104', 'HUM207',
+            'ENG110', 'ENG113', 'ENG114', 'ENG115', 'ENG333',
+            'HUM104', 'HUM110', 'HUM201', 'HUM210', 'HUM301',
+        ],
+    },
+    stream4: {
+        id: 'stream4',
+        label: 'Stream 4: Social Sciences',
+        minRequired: 1,
+        maxAllowed: 3,
+        courses: [
+            'PSY101', 'SOC101', 'ANT101', 'POL101', 'BUS201', 'BU201',
+            'ECO101', 'ECO102', 'ECO105', 'BUS102', 'POL102', 'POL103',
+            'POL201', 'POL202', 'POL203', 'POL210', 'PSY102', 'DEV104',
+            'DEV201', 'SOC201/ANT202', 'ANT342', 'ANT351', 'BUS333', 'BUS335',
+        ],
+    },
+    stream5: {
+        id: 'stream5',
+        label: 'Stream 5: Communities, Seeking Transformation',
+        minRequired: 1,
+        maxAllowed: 3,
+        courses: [
+            'CST201', 'CST204', 'CST301', 'CST302', 'CST303', 'CST304',
+            'CST305', 'CST306', 'CST307', 'CST308', 'CST309', 'CST310',
+            'CST314', 'CST333', 'BUS334',
+        ],
+    },
+};
+
 export const SEMESTERS = [
     {
         id: 1,
@@ -51,7 +98,7 @@ export const SEMESTERS = [
             { code: 'CSE220', title: 'Data Structures', credits: 3, category: 'program-core', hp: ['CSE111', 'CSE230'], sp: [] },
             { code: 'STA201', title: 'Elements of Statistics and Probability', credits: 3, category: 'gened', hp: [], sp: [] },
             { code: 'PHY112', title: 'Principles of Physics II', credits: 3, category: 'school-core', hp: ['PHY111'], sp: [] },
-            { code: 'GENED-1', title: 'GenEd Course I', credits: 3, category: 'gened', hp: [], sp: [] },
+            { code: 'GENED-1', title: 'GenEd Course', credits: 3, category: 'gened', hp: [], sp: [], isGenEdSlot: true },
         ],
     },
     {
@@ -61,7 +108,7 @@ export const SEMESTERS = [
             { code: 'CSE221', title: 'Algorithms', credits: 3, category: 'program-core', hp: ['CSE220'], sp: [] },
             { code: 'MAT110', title: 'Mathematics I (Differential Calculus)', credits: 3, category: 'gened', hp: ['MAT092'], sp: [] },
             { code: 'CSE250', title: 'Circuits and Electronics', credits: 3, category: 'program-core', hp: [], sp: ['PHY112'] },
-            { code: 'GENED-2', title: 'GenEd Course II', credits: 3, category: 'gened', hp: [], sp: [] },
+            { code: 'GENED-2', title: 'GenEd Course', credits: 3, category: 'gened', hp: [], sp: [], isGenEdSlot: true },
         ],
     },
     {
@@ -71,7 +118,7 @@ export const SEMESTERS = [
             { code: 'CSE321', title: 'Operating Systems', credits: 3, category: 'program-core', hp: ['CSE221'], sp: [] },
             { code: 'MAT120', title: 'Mathematics II (Integral Calculus & Diff. Eq.)', credits: 3, category: 'school-core', hp: ['MAT110'], sp: [] },
             { code: 'CSE251', title: 'Electronic Devices and Circuits', credits: 3, category: 'program-core', hp: ['CSE250'], sp: [] },
-            { code: 'GENED-3', title: 'GenEd Course III', credits: 3, category: 'gened', hp: [], sp: [] },
+            { code: 'GENED-3', title: 'GenEd Course', credits: 3, category: 'gened', hp: [], sp: [], isGenEdSlot: true },
         ],
     },
     {
@@ -80,8 +127,8 @@ export const SEMESTERS = [
         courses: [
             { code: 'CSE370', title: 'Database Systems', credits: 3, category: 'program-core', hp: ['CSE221'], sp: [] },
             { code: 'MAT216', title: 'Linear Algebra and Fourier Analysis', credits: 3, category: 'school-core', hp: ['MAT120'], sp: [] },
-            { code: 'CSE260', title: 'Digital Logic Design', credits: 3, category: 'program-core', hp: ['CSE251'], sp: [] },
-            { code: 'GENED-4', title: 'GenEd Course IV', credits: 3, category: 'gened', hp: [], sp: [] },
+            { code: 'CSE260', title: 'Digital Logic Design', credits: 3, category: 'program-core', hp: [], sp: [] },
+            { code: 'GENED-4', title: 'GenEd Course', credits: 3, category: 'gened', hp: [], sp: [], isGenEdSlot: true },
         ],
     },
     {
@@ -113,7 +160,7 @@ export const SEMESTERS = [
             { code: 'CSE423', title: 'Computer Graphics', credits: 3, category: 'program-core', hp: ['MAT216'], sp: [] },
             { code: 'CSE360', title: 'Computer Interfacing', credits: 3, category: 'program-core', hp: ['CSE341'], sp: [] },
             { code: 'CSE421', title: 'Computer Networks', credits: 3, category: 'program-core', hp: [], sp: ['CSE320'] },
-            { code: 'PRE-THESIS-2', title: 'Pre-Thesis II (Not a course)', credits: 0, category: 'thesis', hp: [], sp: [], isMilestone: true },
+            { code: 'PRE-THESIS-2', title: 'Pre-Thesis II (Not a course)', credits: 0, category: 'thesis', hp: ['PRE-THESIS-1'], sp: [], isMilestone: true },
         ],
     },
     {
@@ -133,8 +180,8 @@ export const SEMESTERS = [
             { code: 'ELECTIVE-1', title: 'Elective I: CSE ___', credits: 3, category: 'elective', hp: [], sp: [] },
             { code: 'ELECTIVE-2', title: 'Elective II: CSE ___', credits: 3, category: 'elective', hp: [], sp: [] },
             { code: 'CSE461', title: 'Introduction to Robotics', credits: 3, category: 'program-core', hp: ['CSE260'], sp: [] },
-            { code: 'GENED-5', title: 'GenEd Course V', credits: 3, category: 'gened', hp: [], sp: [] },
-            { code: 'CSE400-DEF', title: '(IF DEFERRED) Final Thesis CSE400', credits: 0, category: 'thesis', hp: [], sp: [], isMilestone: true },
+            { code: 'GENED-5', title: 'GenEd Course', credits: 3, category: 'gened', hp: [], sp: [], isGenEdSlot: true },
+            { code: 'CSE400-DEF', title: '(IF DEFERRED) Final Thesis CSE400', credits: 0, category: 'thesis', hp: ['CSE400'], sp: [], isMilestone: true },
         ],
     },
 ];
@@ -142,17 +189,17 @@ export const SEMESTERS = [
 export const CATEGORY_STYLES = {
     'gened': {
         label: 'GenEd',
-        card: 'bg-amber-50/90 border-amber-300 text-amber-950 dark:bg-amber-950/35 dark:border-amber-700/70 dark:text-amber-100',
+        card: 'bg-amber-100/90 border-amber-400 text-amber-950 dark:bg-amber-950/35 dark:border-amber-700/70 dark:text-amber-100',
         dot: 'bg-amber-300 border-amber-500',
     },
     'gened-noncredit': {
         label: 'GenEd (Non-credit)',
-        card: 'bg-amber-50/70 border-dashed border-amber-400 text-amber-950 dark:bg-amber-950/25 dark:border-amber-600 dark:text-amber-100',
+        card: 'bg-amber-100/70 border-dashed border-amber-500 text-amber-950 dark:bg-amber-950/25 dark:border-amber-600 dark:text-amber-100',
         dot: 'bg-amber-200 border-dashed border-amber-600',
     },
     'school-core': {
         label: 'School Core',
-        card: 'bg-sky-50/90 border-sky-300 text-sky-950 dark:bg-sky-950/40 dark:border-sky-700/70 dark:text-sky-100',
+        card: 'bg-sky-100/90 border-sky-400 text-sky-950 dark:bg-sky-950/40 dark:border-sky-700/70 dark:text-sky-100',
         dot: 'bg-sky-300 border-sky-500',
     },
     'program-core': {
@@ -162,12 +209,12 @@ export const CATEGORY_STYLES = {
     },
     'elective': {
         label: 'Program Elective',
-        card: 'bg-purple-50/90 border-purple-300 text-purple-950 dark:bg-purple-950/35 dark:border-purple-700/70 dark:text-purple-100',
+        card: 'bg-purple-100/90 border-purple-400 text-purple-950 dark:bg-purple-950/35 dark:border-purple-700/70 dark:text-purple-100',
         dot: 'bg-purple-300 border-purple-500',
     },
     'thesis': {
         label: 'Thesis / Project / Internship',
-        card: 'bg-rose-50/90 border-rose-300 text-rose-950 dark:bg-rose-950/35 dark:border-rose-700/70 dark:text-rose-100',
+        card: 'bg-rose-100/90 border-rose-400 text-rose-950 dark:bg-rose-950/35 dark:border-rose-700/70 dark:text-rose-100',
         dot: 'bg-rose-300 border-rose-500',
     },
 };

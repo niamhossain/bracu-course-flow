@@ -5,10 +5,11 @@ export default function SemesterRow({
     semester,
     visibleCourses,
     completed,
+    genEdSelections,
     isCoursePassed,
-    isCourseUnlocked,
-    getMissingHardPrereqs,
+    getCourseLockState,
     getRelationState,
+    onGenEdSelect,
     onHover,
     onLeave,
     onToggle,
@@ -32,9 +33,8 @@ export default function SemesterRow({
                     const grade = completed[course.code] || '';
                     const passed = isCoursePassed(course.code);
                     const failed = grade === 'F';
-                    const unlocked = isCourseUnlocked(course);
-                    const missingHp = getMissingHardPrereqs(course);
-                    const isLocked = !passed && !failed && !unlocked;
+                    const { locked, reason } = getCourseLockState(course);
+                    const isLocked = !passed && !failed && locked;
 
                     return (
                         <CourseCard
@@ -43,8 +43,11 @@ export default function SemesterRow({
                             grade={grade}
                             passed={passed}
                             isLocked={isLocked}
-                            missingHp={missingHp}
+                            lockReason={reason}
                             relation={getRelationState(course.code)}
+                            genEdSelection={genEdSelections[course.code]}
+                            allGenEdSelections={genEdSelections}
+                            onGenEdSelect={onGenEdSelect}
                             onHover={onHover}
                             onLeave={onLeave}
                             onToggle={onToggle}
