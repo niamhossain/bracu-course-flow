@@ -4,6 +4,8 @@ import StatsHeader from './courseflow/StatsHeader';
 import FilterControls from './courseflow/FilterControls';
 import InspectorBar from './courseflow/InspectorBar';
 import SemesterRow from './courseflow/SemesterRow';
+import CgpaPlanner from './courseflow/CgpaPlanner';
+import { Search } from './Icons';
 
 const STORAGE_KEY = 'brac_courseflow_cse_v1';
 const GENED_STORAGE_KEY = 'brac_courseflow_cse_gened_v1';
@@ -164,6 +166,19 @@ export default function Cse() {
         });
     };
 
+    // Print in the light theme so cards stay readable on paper, then restore.
+    const handlePrint = () => {
+        const root = document.documentElement;
+        const previous = root.getAttribute('data-theme');
+        const restore = () => {
+            if (previous) root.setAttribute('data-theme', previous);
+            window.removeEventListener('afterprint', restore);
+        };
+        window.addEventListener('afterprint', restore);
+        root.setAttribute('data-theme', 'cflow-light');
+        setTimeout(() => window.print(), 50);
+    };
+
     const resetProgress = () => {
         setCompleted({});
         setGenEdSelections({});
@@ -194,7 +209,7 @@ export default function Cse() {
         });
 
         const cgpa = gpaCredits > 0 ? (totalQualityPoints / gpaCredits).toFixed(2) : '0.00';
-        return { earnedCredits, cgpa, unlockedCount, totalCredits };
+        return { earnedCredits, cgpa, unlockedCount, totalCredits, gpaCredits, totalQualityPoints };
     }, [allCourses, completed]);
 
     const getRelationState = (code) => {
@@ -242,6 +257,14 @@ export default function Cse() {
                 combination="ENG091 + MAT092 Combination"
                 title="Computer Science & Engineering Course Sequence"
                 stats={stats}
+                onPrint={handlePrint}
+            />
+
+            <CgpaPlanner
+                gpaCredits={stats.gpaCredits}
+                qualityPoints={stats.totalQualityPoints}
+                semesters={SEMESTERS}
+                completed={completed}
             />
 
             <FilterControls
@@ -265,11 +288,7 @@ export default function Cse() {
             {visibleCount === 0 && (
                 <div className="bg-base-100/90 border border-dashed border-base-300 rounded-2xl p-10 text-center space-y-3 fade-up">
                     <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
-                            <circle cx="11" cy="11" r="7" />
-                            <path d="m21 21-4.3-4.3" />
-                        </svg>
+                        <Search className="w-6 h-6" />
                     </div>
                     <h2 className="font-bold text-lg">No courses found</h2>
                     <p className="text-sm text-base-content/65">

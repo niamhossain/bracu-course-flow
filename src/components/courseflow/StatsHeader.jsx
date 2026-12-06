@@ -1,6 +1,7 @@
 import React from 'react';
+import { Printer } from '../Icons';
 
-export default function StatsHeader({ department, combination, title, stats }) {
+export default function StatsHeader({ department, combination, title, stats, onPrint }) {
     const pct = stats.totalCredits > 0
         ? Math.min(100, Math.round((stats.earnedCredits / stats.totalCredits) * 100))
         : 0;
@@ -23,6 +24,12 @@ export default function StatsHeader({ department, combination, title, stats }) {
                     <p className="text-sm text-base-content/70 mt-2 leading-relaxed">
                         Complete Hard Prerequisites (HP) to unlock downstream courses. Click any unlocked course to mark it completed.
                     </p>
+                    {onPrint && (
+                        <button onClick={onPrint} className="btn btn-sm btn-outline gap-2 mt-4 print:hidden">
+                            <Printer className="w-4 h-4" />
+                            Save as PDF
+                        </button>
+                    )}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">

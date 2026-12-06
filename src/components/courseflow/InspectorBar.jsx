@@ -1,4 +1,5 @@
 import React from 'react';
+import { Info, X } from '../Icons';
 
 function CodeList({ items, tone }) {
     if (!items || items.length === 0) {
@@ -20,7 +21,7 @@ export default function InspectorBar({ activeCourse, missingHp, unlocks, onClear
     ];
 
     return (
-        <div className="bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 min-h-[5rem] flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-xs">
+        <div className="print:hidden bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 min-h-[5rem] flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-xs">
             {activeCourse ? (
                 <>
                     <div className="space-y-2">
@@ -51,18 +52,14 @@ export default function InspectorBar({ activeCourse, missingHp, unlocks, onClear
                     </div>
                     <button
                         onClick={onClear}
-                        className="btn btn-xs btn-ghost self-end md:self-center shrink-0"
+                        className="btn btn-xs btn-ghost gap-1 self-end md:self-center shrink-0"
                     >
-                        Clear ✕
+                        Clear <X className="w-3 h-3" />
                     </button>
                 </>
             ) : (
                 <p className="text-xs text-base-content/60 flex items-center gap-2">
-                    <svg className="w-4 h-4 shrink-0 text-primary" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                        fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M12 16v-4M12 8h.01" />
-                    </svg>
+                    <Info className="w-4 h-4 shrink-0 text-primary" />
                     <span>
                         Hover over (or tap the ⓘ on) any course card to inspect its <strong className="text-error">Hard Prerequisites</strong>,{' '}
                         <strong className="text-warning">Soft Prerequisites</strong>, and <strong className="text-success">Unlocked Courses</strong>.

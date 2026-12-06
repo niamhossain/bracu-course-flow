@@ -1,5 +1,6 @@
 import React from 'react';
 import { CATEGORY_STYLES } from '../../data/cseData';
+import { Search } from '../Icons';
 
 const FILTER_TABS = [
     { id: 'all', label: 'All Courses' },
@@ -18,7 +19,7 @@ export default function FilterControls({
 }) {
     return (
         <>
-            <div className="sticky top-[4.25rem] z-40 bg-base-100/85 backdrop-blur-md border border-base-300 rounded-2xl p-3 shadow-sm fade-up">
+            <div className="print:hidden sticky top-[4.25rem] z-40 bg-base-100/85 backdrop-blur-md border border-base-300 rounded-2xl p-3 shadow-sm fade-up">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-base-200 border border-base-300 self-start">
                         {FILTER_TABS.map((tab) => (
@@ -38,11 +39,7 @@ export default function FilterControls({
 
                     <div className="flex items-center gap-2">
                         <label className="input input-sm w-full sm:w-72 rounded-lg">
-                            <svg className="w-4 h-4 opacity-50" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                                fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <circle cx="11" cy="11" r="7" />
-                                <path d="m21 21-4.3-4.3" />
-                            </svg>
+                            <Search className="w-4 h-4 opacity-50" />
                             <input
                                 type="search"
                                 value={searchQuery}
@@ -60,7 +57,7 @@ export default function FilterControls({
                 </div>
             </div>
 
-            <div className="bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 shadow-xs">
+            <div className="bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 shadow-xs print:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1">

@@ -1,15 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { CATEGORY_STYLES, GENED_SLOTS, GENED_STREAMS, GRADE_POINTS } from '../../data/cseData';
-
-function LockIcon({ className = 'w-3 h-3' }) {
-    return (
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-            <rect x="4" y="11" width="16" height="10" rx="2" />
-            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </svg>
-    );
-}
+import { CATEGORY_STYLES, GENED_SLOTS, GENED_STREAMS } from '../../data/cseData';
+import { Lock, Check, Info, X, ChevronDown, ChevronUp } from '../Icons';
+import GradePicker from './GradePicker';
 
 export default function CourseCard({
     course,
@@ -30,6 +22,7 @@ export default function CourseCard({
     const [customMode, setCustomMode] = useState(false);
     const [customCode, setCustomCode] = useState('');
     const [customError, setCustomError] = useState('');
+    const [gradeOpen, setGradeOpen] = useState(false);
     const dropdownRef = useRef(null);
 
     useEffect(() => {
@@ -202,7 +195,7 @@ export default function CourseCard({
             onMouseEnter={() => onHover(course.code)}
             onMouseLeave={onLeave}
             onClick={handleCardClick}
-            className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen ? 'z-30' : ''
+            className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen || gradeOpen ? 'z-30' : ''
                 } ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'} ${cardColorClass} ${relationRing}`}
         >
             <span aria-hidden="true" className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`} />
@@ -234,14 +227,14 @@ export default function CourseCard({
                             onFocus={() => onHover(course.code)}
                             className="hidden pointer-coarse:flex items-center justify-center w-6 h-6 rounded-full text-sm opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-primary"
                         >
-                            ⓘ
+                            <Info className="w-4 h-4" />
                         </button>
                         {passed ? (
-                            <span className="badge badge-xs badge-success badge-soft font-semibold">✓ Done</span>
+                            <span className="badge badge-xs badge-success badge-soft gap-1 font-semibold"><Check className="w-2.5 h-2.5" /> Done</span>
                         ) : failed ? (
                             <span className="badge badge-xs badge-error badge-soft font-semibold">Retake</span>
                         ) : isLocked ? (
-                            <span className="badge badge-xs badge-ghost gap-1 opacity-85"><LockIcon className="w-2.5 h-2.5" /> Locked</span>
+                            <span className="badge badge-xs badge-ghost gap-1 opacity-85"><Lock className="w-2.5 h-2.5" /> Locked</span>
                         ) : needsSelection ? (
                             <span className="badge badge-xs badge-warning badge-soft font-medium">
                                 Select
@@ -283,7 +276,7 @@ export default function CourseCard({
                                         }}
                                         className="btn btn-xs btn-ghost px-1.5"
                                     >
-                                        ✕
+                                        <X className="w-3 h-3" />
                                     </button>
                                 </div>
                                 {customError && (
@@ -302,7 +295,7 @@ export default function CourseCard({
                                     <span className="truncate">
                                         {selectedCode ? `${selectedCode} (Change)` : '-- Choose Stream & Course --'}
                                     </span>
-                                    <span className="text-[10px] opacity-70">{menuOpen ? '▲' : '▼'}</span>
+                                    {menuOpen ? <ChevronUp className="w-3 h-3 opacity-70" /> : <ChevronDown className="w-3 h-3 opacity-70" />}
                                 </button>
 
                                 {menuOpen && (
@@ -316,7 +309,7 @@ export default function CourseCard({
                                                 }}
                                                 className="w-full text-left px-2 py-1 rounded-md text-error hover:bg-error/10 font-medium cursor-pointer"
                                             >
-                                                ✕ Clear Selection
+                                                <X className="w-3 h-3 inline mr-1 -mt-0.5" />Clear Selection
                                             </button>
                                         )}
 
@@ -338,7 +331,7 @@ export default function CourseCard({
                                                         <span className="truncate">{streamObj.label}</span>
                                                         <span className="shrink-0 ml-1">
                                                             {totalInStream}/{streamObj.maxAllowed}
-                                                            {streamStatus.disabled && <LockIcon className="w-2.5 h-2.5 inline ml-1 -mt-0.5" />}
+                                                            {streamStatus.disabled && <Lock className="w-2.5 h-2.5 inline ml-1 -mt-0.5" />}
                                                         </span>
                                                     </div>
 
@@ -368,7 +361,7 @@ export default function CourseCard({
                                                                         }`}
                                                                 >
                                                                     <span>{optCode}</span>
-                                                                    {disabled && <LockIcon className="w-2.5 h-2.5" />}
+                                                                    {disabled && <Lock className="w-2.5 h-2.5" />}
                                                                 </button>
                                                             );
                                                         })}
@@ -398,7 +391,7 @@ export default function CourseCard({
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
-                                                {externalAvailability.disabled && <LockIcon className="w-2.5 h-2.5" />}
+                                                {externalAvailability.disabled && <Lock className="w-2.5 h-2.5" />}
                                             </button>
                                         </div>
                                     </div>
@@ -421,19 +414,13 @@ export default function CourseCard({
                 </div>
 
                 {grade && !course.isMilestone ? (
-                    <select
-                        aria-label={`Grade for ${course.code}`}
+                    <GradePicker
+                        courseCode={course.code}
                         value={grade}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => onGradeChange(course.code, e.target.value)}
-                        className="select select-bordered select-xs h-6 min-h-6 px-1.5 text-xs font-bold bg-base-100 text-base-content"
-                    >
-                        {Object.keys(GRADE_POINTS).map((g) => (
-                            <option key={g} value={g}>
-                                {g}
-                            </option>
-                        ))}
-                    </select>
+                        open={gradeOpen}
+                        setOpen={setGradeOpen}
+                        onChange={(g) => onGradeChange(course.code, g)}
+                    />
                 ) : (
                     <span className="text-[10px] font-medium opacity-65 shrink-0">
                         {course.credits > 0 ? `${course.credits} Cr` : ''}
