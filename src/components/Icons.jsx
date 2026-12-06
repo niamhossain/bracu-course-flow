@@ -66,3 +66,9 @@ export const Facebook = (p) => (<Svg {...p}><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v
 export const Linkedin = (p) => (
     <Svg {...p}><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6zM2 9h4v12H2z" /><circle cx="4" cy="4" r="2" /></Svg>
 );
+export const Dots = (p) => (
+    <Svg {...p}>
+        <circle cx="6" cy="5" r="1.5" /><circle cx="15" cy="8" r="1.5" /><circle cx="9" cy="13" r="1.5" />
+        <circle cx="18" cy="16" r="1.5" /><circle cx="5" cy="20" r="1.5" />
+    </Svg>
+);

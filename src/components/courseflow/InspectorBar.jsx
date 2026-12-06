@@ -21,7 +21,7 @@ export default function InspectorBar({ activeCourse, missingHp, unlocks, onClear
     ];
 
     return (
-        <div className="print:hidden bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 min-h-[5rem] flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-xs">
+        <div className="print:hidden bg-base-100/70 border border-base-300 rounded-2xl px-4 py-3 min-h-[5rem] flex flex-col md:flex-row md:items-center justify-between gap-2 shadow-xs">
             {activeCourse ? (
                 <>
                     <div className="space-y-2">

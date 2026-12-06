@@ -67,7 +67,7 @@ export default function CgpaPlanner({ gpaCredits, qualityPoints, semesters, comp
     const delta = projected - current;
 
     return (
-        <details className="group bg-base-100/90 border border-base-300 rounded-2xl shadow-xs print:hidden fade-up">
+        <details className="group bg-base-100/70 border border-base-300 rounded-2xl shadow-xs print:hidden fade-up">
             <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <span className="flex items-center gap-3">
                     <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/15 text-primary">

@@ -57,7 +57,7 @@ export default function FilterControls({
                 </div>
             </div>
 
-            <div className="bg-base-100/90 border border-base-300 rounded-2xl px-4 py-3 shadow-xs print:hidden">
+            <div className="bg-base-100/70 border border-base-300 rounded-2xl px-4 py-3 shadow-xs print:hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1">

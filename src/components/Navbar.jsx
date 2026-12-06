@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Sun, Moon } from './Icons';
+import { Sun, Moon, Dots } from './Icons';
 
 const THEME_STORAGE_KEY = 'brac_courseflow_theme';
 const DARK = 'cflow-dark';
 const LIGHT = 'cflow-light';
 
-const Navbar = () => {
+const Navbar = ({ effectsOn, onToggleEffects }) => {
     const [theme, setTheme] = useState(() => {
         try {
             const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -43,7 +43,19 @@ const Navbar = () => {
                     </a>
                 </div>
 
-                <div className="navbar-end">
+                <div className="navbar-end gap-1">
+                    {onToggleEffects && (
+                        <button
+                            type="button"
+                            onClick={onToggleEffects}
+                            aria-pressed={effectsOn}
+                            aria-label="Toggle background animation"
+                            title={effectsOn ? 'Turn off background animation' : 'Turn on background animation'}
+                            className="btn btn-ghost btn-circle"
+                        >
+                            <Dots className={`w-5 h-5 ${effectsOn ? 'text-primary' : 'opacity-50'}`} />
+                        </button>
+                    )}
                     <label
                         className="btn btn-ghost btn-circle swap swap-rotate"
                         title={theme === LIGHT ? 'Switch to dark theme' : 'Switch to light theme'}

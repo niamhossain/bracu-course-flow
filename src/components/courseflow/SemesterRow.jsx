@@ -24,7 +24,7 @@ export default function SemesterRow({
     const allDone = doneCount === total;
 
     return (
-        <div className="bg-base-100/90 border border-base-300 rounded-2xl p-4 sm:p-5 shadow-xs fade-up print:break-inside-avoid">
+        <div className="bg-base-100/70 border border-base-300 rounded-2xl p-4 sm:p-5 shadow-xs fade-up print:break-inside-avoid">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
                     <span
