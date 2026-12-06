@@ -97,29 +97,19 @@ body {
 }
 
 @keyframes fade-up {
-    from {
-        opacity: 0;
-        transform: translateY(8px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
 
 .fade-up {
-    animation: fade-up 0.35s ease-out both;
+    /* 'backwards' (not 'both'): no transform is left behind after the animation,
+       so rows don't become stacking contexts that trap open dropdowns */
+    animation: fade-up 0.35s ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .fade-up {
-        animation: none;
-    }
-
-    * {
-        transition-duration: 0.01ms !important;
-    }
+    .fade-up { animation: none; }
+    * { transition-duration: 0.01ms !important; }
 }
 
 /* ---------- Print / Save as PDF ---------- */
@@ -129,10 +119,7 @@ body {
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
-
-    .fade-up {
-        animation: none;
-    }
+    .fade-up { animation: none; }
 }
 
 @page {

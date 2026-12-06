@@ -195,7 +195,7 @@ export default function CourseCard({
             onMouseEnter={() => onHover(course.code)}
             onMouseLeave={onLeave}
             onClick={handleCardClick}
-            className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen || gradeOpen ? 'z-30' : ''
+            className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen || gradeOpen ? 'z-40' : ''
                 } ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'} ${cardColorClass} ${relationRing}`}
         >
             <span aria-hidden="true" className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`} />
