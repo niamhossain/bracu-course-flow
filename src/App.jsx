@@ -4,6 +4,7 @@ import Cse from './components/Cse'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import FallingDots from './components/FallingDots'
+import GradeSheetModal from './components/GradeSheetModal'
 
 const FX_STORAGE_KEY = 'brac_courseflow_bg_fx'
 const PROGRAM_STORAGE_KEY = 'brac_courseflow_program'
@@ -28,6 +29,7 @@ function App() {
   })
 
   const [resetKey, setResetKey] = useState(0)
+  const [importModalOpen, setImportModalOpen] = useState(false)
 
   const [effectsOn, setEffectsOn] = useState(() => {
     try {
@@ -57,6 +59,25 @@ function App() {
     setResetKey((prev) => prev + 1)
   }
 
+  const handleImportGradeSheet = (parsed) => {
+    const isCS = parsed.program === 'CS'
+    const storageKey = isCS ? 'brac_courseflow_cs_v1' : 'brac_courseflow_cse_v1'
+    const genEdKey = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cse_gened_v1'
+    const electiveKey = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1'
+
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(parsed.completed))
+      localStorage.setItem(genEdKey, JSON.stringify(parsed.genEdSelections))
+      localStorage.setItem(electiveKey, JSON.stringify(parsed.electiveSelections))
+      localStorage.setItem(PROGRAM_STORAGE_KEY, parsed.program)
+    } catch {
+      // Ignore storage errors
+    }
+
+    setProgram(parsed.program)
+    setResetKey((prev) => prev + 1)
+  }
+
   const toggleEffects = () => {
     setEffectsOn((prev) => {
       const next = !prev
@@ -76,6 +97,7 @@ function App() {
         <Navbar
           program={program}
           onProgramChange={handleProgramChange}
+          onOpenImport={() => setImportModalOpen(true)}
           onResetAll={handleResetAll}
           effectsOn={effectsOn}
           onToggleEffects={toggleEffects}
@@ -85,6 +107,12 @@ function App() {
         </main>
         <Footer />
       </div>
+
+      <GradeSheetModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onApply={handleImportGradeSheet}
+      />
     </>
   )
 }

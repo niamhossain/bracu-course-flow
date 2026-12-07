@@ -5,7 +5,7 @@ const THEME_STORAGE_KEY = 'brac_courseflow_theme';
 const DARK = 'cflow-dark';
 const LIGHT = 'cflow-light';
 
-const Navbar = ({ program = 'CSE', onProgramChange, onResetAll, effectsOn, onToggleEffects }) => {
+const Navbar = ({ program = 'CSE', onProgramChange, onOpenImport, onResetAll, effectsOn, onToggleEffects }) => {
     const [confirmOpen, setConfirmOpen] = useState(false);
 
     const [theme, setTheme] = useState(() => {
@@ -76,6 +76,16 @@ const Navbar = ({ program = 'CSE', onProgramChange, onResetAll, effectsOn, onTog
                     )}
 
                     <div className="navbar-end gap-1.5">
+                        {onOpenImport && (
+                            <button
+                                type="button"
+                                onClick={onOpenImport}
+                                title="Auto-fill courses from your BRACU Grade Sheet PDF"
+                                className="btn btn-sm btn-outline btn-primary"
+                            >
+                                Import PDF
+                            </button>
+                        )}
                         {onResetAll && (
                             <button
                                 type="button"
