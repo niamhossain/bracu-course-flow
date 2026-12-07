@@ -19,7 +19,7 @@ export default function FilterControls({
 }) {
     return (
         <>
-            <div className="print:hidden sticky top-[4.25rem] z-40 bg-base-100/85 backdrop-blur-md border border-base-300 rounded-2xl p-3 shadow-sm fade-up">
+            <div className="print:hidden sticky top-[6.25rem] md:top-[4.25rem] z-40 bg-base-100/85 backdrop-blur-md border border-base-300 rounded-2xl p-3 shadow-sm fade-up">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-base-200 border border-base-300 self-start">
                         {FILTER_TABS.map((tab) => (

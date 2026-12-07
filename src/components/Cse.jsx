@@ -418,6 +418,8 @@ export default function Cse({ program = 'CSE' }) {
                 qualityPoints={stats.totalQualityPoints}
                 semesters={semesters}
                 completed={completed}
+                genEdSelections={genEdSelections}
+                electiveSelections={electiveSelections}
             />
 
             <FilterControls
