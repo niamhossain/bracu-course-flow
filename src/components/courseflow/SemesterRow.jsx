@@ -6,6 +6,7 @@ export default function SemesterRow({
     semester,
     visibleCourses,
     completed,
+    currentCourses = {},
     genEdSelections,
     electiveSelections = {},
     isCoursePassed,
@@ -16,6 +17,7 @@ export default function SemesterRow({
     onHover,
     onLeave,
     onToggle,
+    onToggleCurrent,
     onGradeChange,
 }) {
     if (visibleCourses.length === 0) return null;
@@ -66,6 +68,7 @@ export default function SemesterRow({
                             course={course}
                             grade={grade}
                             passed={passed}
+                            isCurrent={Boolean(currentCourses[course.code])}
                             isLocked={isLocked}
                             lockReason={reason}
                             relation={getRelationState(course.code)}
@@ -78,6 +81,7 @@ export default function SemesterRow({
                             onHover={onHover}
                             onLeave={onLeave}
                             onToggle={onToggle}
+                            onToggleCurrent={onToggleCurrent}
                             onGradeChange={onGradeChange}
                         />
                     );

@@ -4,6 +4,7 @@ import { Search } from '../Icons';
 
 const FILTER_TABS = [
     { id: 'all', label: 'All Courses' },
+    { id: 'current', label: 'Current Semester' },
     { id: 'unlocked', label: 'Available Next' },
     { id: 'completed', label: 'Completed' },
     { id: 'locked', label: 'Locked (HP Needed)' },
@@ -63,6 +64,10 @@ export default function FilterControls({
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1">
                             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                             <span className="font-medium text-emerald-700 dark:text-emerald-300">Completed</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1">
+                            <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+                            <span className="font-medium text-cyan-700 dark:text-cyan-300">Current Sem</span>
                         </span>
                         {Object.entries(CATEGORY_STYLES).map(([key, style]) => (
                             <span key={key} className="inline-flex items-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-2.5 py-1">

@@ -13,6 +13,7 @@ export default function Cse({ program = 'CSE' }) {
     const STORAGE_KEY = isCS ? 'brac_courseflow_cs_v1' : 'brac_courseflow_cse_v1';
     const GENED_STORAGE_KEY = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cse_gened_v1';
     const ELECTIVE_STORAGE_KEY = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1';
+    const CURRENT_STORAGE_KEY = isCS ? 'brac_courseflow_cs_current_v1' : 'brac_courseflow_cse_current_v1';
 
     const baseSemesters = isCS ? CS_SEMESTERS : CSE_SEMESTERS;
 
@@ -37,6 +38,16 @@ export default function Cse({ program = 'CSE' }) {
     const [electiveSelections, setElectiveSelections] = useState(() => {
         try {
             const saved = localStorage.getItem(ELECTIVE_STORAGE_KEY);
+            return saved ? JSON.parse(saved) : {};
+        } catch {
+            return {};
+        }
+    });
+
+    // { [courseCode]: 'A' } for courses currently being taken this semester
+    const [currentCourses, setCurrentCourses] = useState(() => {
+        try {
+            const saved = localStorage.getItem(CURRENT_STORAGE_KEY);
             return saved ? JSON.parse(saved) : {};
         } catch {
             return {};
@@ -70,6 +81,14 @@ export default function Cse({ program = 'CSE' }) {
             // Ignore storage quota errors
         }
     }, [ELECTIVE_STORAGE_KEY, electiveSelections]);
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(CURRENT_STORAGE_KEY, JSON.stringify(currentCourses));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }, [CURRENT_STORAGE_KEY, currentCourses]);
 
     const semesters = useMemo(() => {
         return baseSemesters.map((sem) => ({
@@ -183,6 +202,17 @@ export default function Cse({ program = 'CSE' }) {
         return cleaned;
     };
 
+    const pruneInvalidCurrentCourses = (currentObj, progressObj = completed, activeCourseMap = courseMap) => {
+        const cleaned = { ...currentObj };
+        for (const code of Object.keys(cleaned)) {
+            const course = activeCourseMap[code];
+            if (!course || progressObj[code] || getCourseLockState(course, progressObj).locked) {
+                delete cleaned[code];
+            }
+        }
+        return cleaned;
+    };
+
     const handleGenEdSelect = (slotCode, selectionObj) => {
         setGenEdSelections((prevSel) => {
             const nextSel = { ...prevSel };
@@ -204,7 +234,14 @@ export default function Cse({ program = 'CSE' }) {
                 setCompleted((prevComp) => {
                     const nextComp = { ...prevComp };
                     delete nextComp[slotCode];
-                    return pruneInvalidCourses(nextComp);
+                    const pruned = pruneInvalidCourses(nextComp);
+                    setCurrentCourses((prevCur) => pruneInvalidCurrentCourses(prevCur, pruned));
+                    return pruned;
+                });
+                setCurrentCourses((prevCur) => {
+                    const nextCur = { ...prevCur };
+                    delete nextCur[slotCode];
+                    return nextCur;
                 });
             }
 
@@ -235,7 +272,13 @@ export default function Cse({ program = 'CSE' }) {
                 if (!selectionObj) {
                     delete nextComp[slotCode];
                 }
-                return pruneInvalidCourses(nextComp, nextMap);
+                const pruned = pruneInvalidCourses(nextComp, nextMap);
+                setCurrentCourses((prevCur) => {
+                    const nextCur = { ...prevCur };
+                    if (!selectionObj) delete nextCur[slotCode];
+                    return pruneInvalidCurrentCourses(nextCur, pruned, nextMap);
+                });
+                return pruned;
             });
 
             return nextSel;
@@ -252,10 +295,42 @@ export default function Cse({ program = 'CSE' }) {
             const next = { ...prev };
             if (next[course.code]) {
                 delete next[course.code];
-                return pruneInvalidCourses(next);
+                const pruned = pruneInvalidCourses(next);
+                setCurrentCourses((prevCur) => pruneInvalidCurrentCourses(prevCur, pruned));
+                return pruned;
             }
             next[course.code] = 'A';
+            // Remove from current semester if marked completed
+            setCurrentCourses((prevCur) => {
+                if (!prevCur[course.code]) return prevCur;
+                const nextCur = { ...prevCur };
+                delete nextCur[course.code];
+                return nextCur;
+            });
             return next;
+        });
+    };
+
+    const toggleCurrentCourse = (course) => {
+        if (completed[course.code] || getCourseLockState(course).locked) return;
+        if (course.isGenEdSlot && !genEdSelections[course.code]?.code) return;
+        if (course.isElectiveSlot && !electiveSelections[course.code]?.code) return;
+
+        setCurrentCourses((prev) => {
+            const next = { ...prev };
+            if (next[course.code]) {
+                delete next[course.code];
+            } else {
+                next[course.code] = 'A-';
+            }
+            return next;
+        });
+    };
+
+    const updateProbableGrade = (code, grade) => {
+        setCurrentCourses((prev) => {
+            if (!prev[code]) return prev;
+            return { ...prev, [code]: grade };
         });
     };
 
@@ -267,7 +342,9 @@ export default function Cse({ program = 'CSE' }) {
             } else {
                 next[code] = grade;
             }
-            return pruneInvalidCourses(next);
+            const pruned = pruneInvalidCourses(next);
+            setCurrentCourses((prevCur) => pruneInvalidCurrentCourses(prevCur, pruned));
+            return pruned;
         });
     };
 
@@ -287,6 +364,7 @@ export default function Cse({ program = 'CSE' }) {
         setCompleted({});
         setGenEdSelections({});
         setElectiveSelections({});
+        setCurrentCourses({});
         setFocusedCode(null);
     };
 
@@ -369,6 +447,7 @@ export default function Cse({ program = 'CSE' }) {
 
             if (!inCode && !inTitle && !inGenEdCatalog && !inElectiveCatalog) return false;
         }
+        if (filterMode === 'current') return Boolean(currentCourses[course.code]);
         if (filterMode === 'completed') return isCoursePassed(course.code);
         if (filterMode === 'unlocked')
             return !isCoursePassed(course.code) && !getCourseLockState(course).locked;
@@ -418,6 +497,9 @@ export default function Cse({ program = 'CSE' }) {
                 qualityPoints={stats.totalQualityPoints}
                 semesters={semesters}
                 completed={completed}
+                currentCourses={currentCourses}
+                onToggleCurrent={toggleCurrentCourse}
+                onProbableGradeChange={updateProbableGrade}
                 genEdSelections={genEdSelections}
                 electiveSelections={electiveSelections}
             />
@@ -430,7 +512,8 @@ export default function Cse({ program = 'CSE' }) {
                 hasProgress={
                     Object.keys(completed).length > 0 ||
                     Object.keys(genEdSelections).length > 0 ||
-                    Object.keys(electiveSelections).length > 0
+                    Object.keys(electiveSelections).length > 0 ||
+                    Object.keys(currentCourses).length > 0
                 }
                 onReset={resetProgress}
             />
@@ -470,6 +553,7 @@ export default function Cse({ program = 'CSE' }) {
                         semester={semester}
                         visibleCourses={semester.courses.filter(matchesFilter)}
                         completed={completed}
+                        currentCourses={currentCourses}
                         genEdSelections={genEdSelections}
                         electiveSelections={electiveSelections}
                         isCoursePassed={isCoursePassed}
@@ -480,6 +564,7 @@ export default function Cse({ program = 'CSE' }) {
                         onHover={setFocusedCode}
                         onLeave={() => setFocusedCode(null)}
                         onToggle={toggleCourse}
+                        onToggleCurrent={toggleCurrentCourse}
                         onGradeChange={updateGrade}
                     />
                 ))}

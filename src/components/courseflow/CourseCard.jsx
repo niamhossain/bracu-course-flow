@@ -12,6 +12,7 @@ export default function CourseCard({
     course,
     grade,
     passed,
+    isCurrent = false,
     isLocked,
     lockReason,
     relation,
@@ -24,6 +25,7 @@ export default function CourseCard({
     onHover,
     onLeave,
     onToggle,
+    onToggleCurrent,
     onGradeChange,
 }) {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -63,11 +65,20 @@ export default function CourseCard({
             'bg-emerald-50 border-emerald-400 text-emerald-950 dark:bg-emerald-500/15 dark:border-emerald-500/60 dark:text-emerald-50';
     } else if (failed) {
         cardColorClass = 'bg-error/15 border-error text-base-content';
+    } else if (isCurrent) {
+        cardColorClass =
+            'bg-cyan-50 border-cyan-400 text-cyan-950 dark:bg-cyan-500/15 dark:border-cyan-500/60 dark:text-cyan-50';
     } else if (isLocked) {
         cardColorClass = `${catStyle.card} opacity-60 saturate-50 cursor-not-allowed`;
     }
 
-    const accentBar = passed ? 'bg-emerald-500' : failed ? 'bg-error' : catStyle.bar;
+    const accentBar = passed
+        ? 'bg-emerald-500'
+        : failed
+            ? 'bg-error'
+            : isCurrent
+                ? 'bg-cyan-500'
+                : catStyle.bar;
 
     let relationRing = '';
     if (relation === 'selected')
@@ -144,14 +155,13 @@ export default function CourseCard({
     };
 
     // --- CS Elective Availability Logic ---
-    // Rule: At least 1 of the 7 electives must be from CSE; up to 6 can be outside CSE.
     const getOutsideCseElectiveAvailability = () => {
         const otherEntries = Object.entries(allElectiveSelections).filter(
             ([slotId, val]) => slotId !== course.code && Boolean(val?.code)
         );
         const otherCseCount = otherEntries.filter(([, val]) => val.type === 'cse').length;
         const otherExternalCount = otherEntries.filter(([, val]) => val.type === 'external').length;
-        const maxExternalAllowed = CS_ELECTIVE_SLOTS.length - 1; // 6 max outside CSE
+        const maxExternalAllowed = CS_ELECTIVE_SLOTS.length - 1;
 
         if (otherCseCount === 0 && otherExternalCount >= maxExternalAllowed) {
             return {
@@ -376,10 +386,37 @@ export default function CourseCard({
                             <span className="badge badge-xs badge-warning badge-soft font-medium">
                                 Select
                             </span>
+                        ) : isCurrent ? (
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onToggleCurrent?.(course);
+                                }}
+                                title="Click to remove from Current Semester"
+                                className="badge badge-xs badge-info font-semibold cursor-pointer"
+                            >
+                                Current ×
+                            </button>
                         ) : !course.isMilestone ? (
-                            <span className="badge badge-xs badge-info badge-soft font-medium">
-                                Ready
-                            </span>
+                            <div className="flex flex-col items-end gap-1">
+                                <span className="badge badge-xs badge-info badge-soft font-medium">
+                                    Ready
+                                </span>
+                                {onToggleCurrent && (
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onToggleCurrent(course);
+                                        }}
+                                        title="Mark as taking in Current Semester"
+                                        className="badge badge-xs badge-ghost border-base-300 hover:border-info hover:text-info cursor-pointer text-[10px]"
+                                    >
+                                        + Current
+                                    </button>
+                                )}
+                            </div>
                         ) : (
                             <span className="badge badge-xs badge-ghost opacity-70">0 Cr</span>
                         )}
@@ -479,8 +516,8 @@ export default function CourseCard({
                                                                 : ''
                                                         }
                                                         className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center justify-between ${streamStatus.disabled
-                                                            ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
-                                                            : 'bg-base-200/70 text-base-content/70'
+                                                                ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
+                                                                : 'bg-base-200/70 text-base-content/70'
                                                             }`}
                                                     >
                                                         <span className="truncate">
@@ -522,10 +559,10 @@ export default function CourseCard({
                                                                         );
                                                                     }}
                                                                     className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
-                                                                        ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
-                                                                        : isCurrent
-                                                                            ? 'bg-primary text-primary-content font-bold cursor-pointer'
-                                                                            : 'hover:bg-base-200 cursor-pointer'
+                                                                            ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                            : isCurrent
+                                                                                ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                                : 'hover:bg-base-200 cursor-pointer'
                                                                         }`}
                                                                 >
                                                                     <span>{optCode}</span>
@@ -555,8 +592,8 @@ export default function CourseCard({
                                                     setCustomMode(true);
                                                 }}
                                                 className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalGenEdAvailability.disabled
-                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
-                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                        ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                        : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
@@ -683,8 +720,12 @@ export default function CourseCard({
                                                             title={
                                                                 disabled
                                                                     ? `${item.title} — ${reason}`
-                                                                    : `${item.title}${item.hp.length ? ` (HP: ${item.hp.join(', ')})` : ''
-                                                                    }${item.sp.length ? ` (SP: ${item.sp.join(', ')})` : ''
+                                                                    : `${item.title}${item.hp.length
+                                                                        ? ` (HP: ${item.hp.join(', ')})`
+                                                                        : ''
+                                                                    }${item.sp.length
+                                                                        ? ` (SP: ${item.sp.join(', ')})`
+                                                                        : ''
                                                                     }`
                                                             }
                                                             onClick={() => {
@@ -692,10 +733,10 @@ export default function CourseCard({
                                                                 handlePickCseElective(item);
                                                             }}
                                                             className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
-                                                                ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
-                                                                : isCurrent
-                                                                    ? 'bg-primary text-primary-content font-bold cursor-pointer'
-                                                                    : 'hover:bg-base-200 cursor-pointer'
+                                                                    ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                    : isCurrent
+                                                                        ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                        : 'hover:bg-base-200 cursor-pointer'
                                                                 }`}
                                                         >
                                                             <span>{item.code}</span>
@@ -724,8 +765,8 @@ export default function CourseCard({
                                                     setCustomMode(true);
                                                 }}
                                                 className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalElectiveAvailability.disabled
-                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
-                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                        ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                        : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>

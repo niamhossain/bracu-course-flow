@@ -10,6 +10,7 @@ const GRADE_STEPS = Object.entries(GRADE_POINTS)
 const WHAT_IF_GRADES = Object.keys(GRADE_POINTS);
 
 const TABS = [
+    { id: 'current', label: 'Current Sem & Probable CG' },
     { id: 'goal', label: 'Goal & What-If' },
     { id: 'predict', label: 'Final CGPA Predictor' },
     { id: 'retake', label: 'Retake Advisor' },
@@ -21,15 +22,19 @@ export default function CgpaPlanner({
     qualityPoints,
     semesters,
     completed,
+    currentCourses = {},
+    onToggleCurrent,
+    onProbableGradeChange,
     genEdSelections = {},
     electiveSelections = {},
 }) {
-    const [activeTab, setActiveTab] = useState('goal');
+    const [activeTab, setActiveTab] = useState('current');
     const [target, setTarget] = useState('3.50');
     const [semChoice, setSemChoice] = useState('all');
     const [whatIfGrade, setWhatIfGrade] = useState('A-');
     const [retakeTargetGrade, setRetakeTargetGrade] = useState('A');
     const [desiredCoursesCount, setDesiredCoursesCount] = useState(4);
+    const [courseToAdd, setCourseToAdd] = useState('');
 
     // Flatten courses with resolved picked code/title + difficulty & lab metadata
     const enrichedCourses = useMemo(() => {
@@ -53,13 +58,12 @@ export default function CgpaPlanner({
                 const pickedCode =
                     electiveSelections[c.code]?.code || genEdSelections[c.code]?.code || '';
                 const displayCode = pickedCode || c.code;
-                const displayTitle =
-                    electiveSelections[c.code]?.title || c.title;
+                const displayTitle = electiveSelections[c.code]?.title || c.title;
                 const meta = getCourseMeta(c, pickedCode);
                 const grade = completed[c.code] || '';
                 const passed = Boolean(grade && grade !== 'F');
-                const locked =
-                    !passed && c.hp.some((reqCode) => !isPassed(reqCode));
+                const locked = !passed && c.hp.some((reqCode) => !isPassed(reqCode));
+                const needsSlotPick = (c.isGenEdSlot || c.isElectiveSlot) && !pickedCode;
 
                 return {
                     ...c,
@@ -72,10 +76,50 @@ export default function CgpaPlanner({
                     grade,
                     passed,
                     locked,
+                    needsSlotPick,
+                    isCurrent: Boolean(currentCourses[c.code]),
+                    probableGrade: currentCourses[c.code] || 'A-',
                 };
             })
         );
-    }, [semesters, completed, genEdSelections, electiveSelections]);
+    }, [semesters, completed, currentCourses, genEdSelections, electiveSelections]);
+
+    // --- 0. Current Semester & Probable CGPA ---
+    const currentSemStats = useMemo(() => {
+        const activeList = enrichedCourses.filter((c) => c.isCurrent);
+        const eligibleToAdd = enrichedCourses.filter(
+            (c) => !c.isCurrent && !c.grade && !c.locked && !c.isMilestone && !c.needsSlotPick
+        );
+
+        let curCredits = 0;
+        let curQualityPts = 0;
+        let curLabs = 0;
+
+        activeList.forEach((c) => {
+            if (c.hasLab) curLabs += 1;
+            if (c.credits > 0 && GRADE_POINTS[c.probableGrade] !== undefined) {
+                curCredits += c.credits;
+                curQualityPts += c.credits * GRADE_POINTS[c.probableGrade];
+            }
+        });
+
+        const semGpa = curCredits > 0 ? curQualityPts / curCredits : 0;
+        const postGpaCredits = gpaCredits + curCredits;
+        const postQualityPts = qualityPoints + curQualityPts;
+        const probableCgpa = postGpaCredits > 0 ? postQualityPts / postGpaCredits : 0;
+
+        return {
+            activeList,
+            eligibleToAdd,
+            curCredits,
+            curQualityPts,
+            curLabs,
+            semGpa,
+            postGpaCredits,
+            postQualityPts,
+            probableCgpa,
+        };
+    }, [enrichedCourses, gpaCredits, qualityPoints]);
 
     // Remaining ungraded credit courses per semester
     const { perSemester, remaining, remainingCourses } = useMemo(() => {
@@ -135,7 +179,7 @@ export default function CgpaPlanner({
             : 0;
     const delta = projected - current;
 
-    // --- 2. Difficulty-Based Final CGPA Prediction ---
+    // --- 2. Difficulty-Based Final CGPA Prediction (incorporating Current Semester probable grades) ---
     const difficultyPrediction = useMemo(() => {
         if (remainingCourses.length === 0) {
             return {
@@ -148,17 +192,15 @@ export default function CgpaPlanner({
             };
         }
 
-        // Compute student's difficulty-adjusted baseline from completed graded courses
         const graded = enrichedCourses.filter(
             (c) => c.credits > 0 && c.grade && GRADE_POINTS[c.grade] !== undefined
         );
 
-        let baseline = 3.35; // sensible default if no courses graded yet
+        let baseline = 3.35;
         if (graded.length > 0) {
             let normSum = 0;
             let weightSum = 0;
             graded.forEach((c) => {
-                // Difficulty 3 is neutral (0 offset); Hard (4-5) expects -0.15 to -0.30, Light (1-2) +0.15 to +0.30
                 const diffOffset = (c.difficulty - 3) * 0.15;
                 const normalizedPts = Math.min(4.0, Math.max(0.7, GRADE_POINTS[c.grade] + diffOffset));
                 normSum += normalizedPts * c.credits;
@@ -174,13 +216,21 @@ export default function CgpaPlanner({
         let easyRemaining = 0;
 
         remainingCourses.forEach((c) => {
+            if (c.isCurrent && GRADE_POINTS[c.probableGrade] !== undefined) {
+                const pts = GRADE_POINTS[c.probableGrade];
+                predQualityPoints += pts * c.credits;
+                lowQualityPoints += pts * c.credits;
+                highQualityPoints += pts * c.credits;
+                return;
+            }
+
             if (c.difficulty >= 4) hardRemaining += 1;
             if (c.difficulty <= 2) easyRemaining += 1;
 
             const diffPenalty = (c.difficulty - 3) * 0.16;
             const estPts = Math.min(4.0, Math.max(1.0, baseline - diffPenalty));
             const lowPts = Math.min(4.0, Math.max(0.7, estPts - 0.3));
-            const highPts = Math.min(4.0, estPts + 0.25);
+            const highPts = Math.min(4.0, Math.max(0.7, estPts + 0.25));
 
             predQualityPoints += estPts * c.credits;
             lowQualityPoints += lowPts * c.credits;
@@ -207,7 +257,6 @@ export default function CgpaPlanner({
             .map((c) => {
                 const oldPts = GRADE_POINTS[c.grade];
                 const gainPts = Math.max(0, targetPts - oldPts) * c.credits;
-                // Repeating an F adds credits to gpaCredits; repeating a passed course replaces grade points
                 const newGpaCredits = c.grade === 'F' ? gpaCredits + c.credits : gpaCredits;
                 const newCgpa = (qualityPoints + gainPts) / newGpaCredits;
                 const bump = newCgpa - current;
@@ -233,12 +282,11 @@ export default function CgpaPlanner({
             .sort((a, b) => b.bump - a.bump);
     }, [enrichedCourses, gpaCredits, qualityPoints, current, retakeTargetGrade]);
 
-    // --- 4. Balanced Next-Semester Advisor (Max 2 Labs Sweet Spot + Difficulty Mix) ---
+    // --- 4. Balanced Next-Semester Advisor ---
     const balancedPlan = useMemo(() => {
         const unlocked = enrichedCourses
-            .filter((c) => !c.passed && !c.locked && !c.isMilestone && c.credits > 0)
+            .filter((c) => !c.passed && !c.isCurrent && !c.locked && !c.isMilestone && c.credits > 0)
             .sort((a, b) => {
-                // Prioritize earlier semester courses first, then higher difficulty
                 if (a.semesterId !== b.semesterId) return a.semesterId - b.semesterId;
                 return b.difficulty - a.difficulty;
             });
@@ -247,7 +295,6 @@ export default function CgpaPlanner({
         let labCount = 0;
         let hardCount = 0;
 
-        // Pass 1: Pick up to 2 high-difficulty courses (respecting max 2 labs sweet spot)
         for (const c of unlocked) {
             if (selected.length >= desiredCoursesCount) break;
             if (c.difficulty >= 4 && hardCount < 2) {
@@ -258,7 +305,6 @@ export default function CgpaPlanner({
             }
         }
 
-        // Pass 2: Fill remaining slots with Moderate / Light courses (preferring non-lab once 2 labs reached)
         for (const c of unlocked) {
             if (selected.length >= desiredCoursesCount) break;
             if (selected.some((s) => s.code === c.code)) continue;
@@ -270,7 +316,6 @@ export default function CgpaPlanner({
             if (c.hasLab) labCount += 1;
         }
 
-        // Pass 3: If still fewer than desiredCoursesCount (e.g. only lab courses left), fill remaining
         for (const c of unlocked) {
             if (selected.length >= desiredCoursesCount) break;
             if (selected.some((s) => s.code === c.code)) continue;
@@ -280,10 +325,6 @@ export default function CgpaPlanner({
         }
 
         const totalCredits = selected.reduce((sum, c) => sum + c.credits, 0);
-        const avgDiff =
-            selected.length > 0
-                ? selected.reduce((sum, c) => sum + c.difficulty, 0) / selected.length
-                : 0;
 
         let labStatus = { text: `${labCount} Lab${labCount === 1 ? '' : 's'} (Sweet Spot)`, tone: 'text-success' };
         if (labCount === 0) {
@@ -292,24 +333,24 @@ export default function CgpaPlanner({
             labStatus = { text: `${labCount} Labs (Heavy lab load — consider swapping 1)`, tone: 'text-error' };
         }
 
-        let balanceNote = 'Well-balanced mix of core difficulty and lighter courses.';
+        let balanceNote = 'Well-balanced mix of high-risk courses and high-scoring courses.';
         if (hardCount >= 3) {
-            balanceNote = 'Warning: 3+ hard courses stacked together — heavy exam & project load.';
+            balanceNote = 'Warning: 3+ grade-risk courses stacked together — heavy exam & lab load.';
         } else if (selected.length > 0 && hardCount === 0) {
-            balanceNote = 'Light semester — consider adding 1 core course so harder courses do not pile up later.';
+            balanceNote = 'High-scoring semester — consider adding 1 core course so tougher courses do not pile up later.';
         }
 
         return {
-            unlockedCount: unlocked.length,
             selected,
             labCount,
             hardCount,
             totalCredits,
-            avgDiff,
             labStatus,
             balanceNote,
         };
     }, [enrichedCourses, desiredCoursesCount]);
+
+    const probableDelta = currentSemStats.probableCgpa - current;
 
     return (
         <details className="group bg-base-100/70 border border-base-300 rounded-2xl shadow-xs print:hidden fade-up">
@@ -319,9 +360,16 @@ export default function CgpaPlanner({
                         <Target className="w-5 h-5" />
                     </span>
                     <span>
-                        <span className="block font-bold leading-tight">Smart CGPA &amp; Semester Planner</span>
+                        <span className="block font-bold leading-tight">
+                            Smart CGPA &amp; Semester Planner
+                            {currentSemStats.activeList.length > 0 && (
+                                <span className="ml-2 badge badge-xs badge-info badge-soft font-mono">
+                                    {currentSemStats.activeList.length} Current · Probable CG {currentSemStats.probableCgpa.toFixed(2)}
+                                </span>
+                            )}
+                        </span>
                         <span className="block text-xs text-base-content/60">
-                            Target solver, difficulty-adjusted CGPA predictor, retake analyzer &amp; balanced lab scheduler.
+                            Current semester probable CGPA, target solver, grade-risk predictor, retake analyzer &amp; lab scheduler.
                         </span>
                     </span>
                 </span>
@@ -345,6 +393,173 @@ export default function CgpaPlanner({
                         </button>
                     ))}
                 </div>
+
+                {/* TAB 0: Current Semester & Probable CGPA */}
+                {activeTab === 'current' && (
+                    <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-sm font-semibold">Current Semester Courses &amp; Probable CGPA</h3>
+                                <p className="text-xs text-base-content/65">
+                                    Click <span className="font-mono font-semibold">+ Current</span> on any unlocked course card or add below to simulate this semester&apos;s result.
+                                </p>
+                            </div>
+
+                            {onToggleCurrent && currentSemStats.eligibleToAdd.length > 0 && (
+                                <div className="flex items-center gap-1.5">
+                                    <select
+                                        value={courseToAdd}
+                                        onChange={(e) => setCourseToAdd(e.target.value)}
+                                        aria-label="Add course to current semester"
+                                        className="select select-xs font-mono max-w-48"
+                                    >
+                                        <option value="">+ Add unlocked course...</option>
+                                        {currentSemStats.eligibleToAdd.map((c) => (
+                                            <option key={c.code} value={c.code}>
+                                                {c.displayCode} ({c.credits} Cr)
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                        type="button"
+                                        disabled={!courseToAdd}
+                                        onClick={() => {
+                                            const found = currentSemStats.eligibleToAdd.find(
+                                                (c) => c.code === courseToAdd
+                                            );
+                                            if (found) {
+                                                onToggleCurrent(found);
+                                                setCourseToAdd('');
+                                            }
+                                        }}
+                                        className="btn btn-xs btn-primary"
+                                    >
+                                        Add
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        {currentSemStats.activeList.length === 0 ? (
+                            <p className="text-xs text-base-content/70 py-2">
+                                No courses selected for the current semester yet. Add courses above or click{' '}
+                                <span className="font-mono font-semibold">+ Current</span> on any ready course card.
+                            </p>
+                        ) : (
+                            <>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
+                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
+                                            Current Sem GPA
+                                        </div>
+                                        <div className="font-mono text-2xl font-bold text-info mt-0.5">
+                                            {currentSemStats.semGpa.toFixed(2)}
+                                        </div>
+                                        <div className="text-[11px] text-base-content/60">
+                                            {currentSemStats.curCredits} Cr · {currentSemStats.curLabs} Lab
+                                            {currentSemStats.curLabs === 1 ? '' : 's'}
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
+                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
+                                            Probable CGPA After Sem
+                                        </div>
+                                        <div className="font-mono text-2xl font-bold text-primary mt-0.5">
+                                            {currentSemStats.probableCgpa.toFixed(2)}{' '}
+                                            <span
+                                                className={`text-xs font-semibold ${probableDelta >= 0 ? 'text-success' : 'text-error'
+                                                    }`}
+                                            >
+                                                {probableDelta >= 0 ? '▲' : '▼'} {Math.abs(probableDelta).toFixed(2)}
+                                            </span>
+                                        </div>
+                                        <div className="text-[11px] text-base-content/60">
+                                            From {current.toFixed(2)} ({gpaCredits} → {currentSemStats.postGpaCredits} Cr)
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
+                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
+                                            Updated Final Prediction
+                                        </div>
+                                        <div className="font-mono text-2xl font-bold mt-0.5">
+                                            {difficultyPrediction.expected.toFixed(2)}
+                                        </div>
+                                        <div className="text-[11px] text-base-content/60">
+                                            Range {difficultyPrediction.low.toFixed(2)} – {difficultyPrediction.high.toFixed(2)}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
+                                    <table className="table table-xs w-full">
+                                        <thead className="bg-base-200">
+                                            <tr>
+                                                <th>Course</th>
+                                                <th>Score Risk</th>
+                                                <th>Credits</th>
+                                                <th>Probable Grade</th>
+                                                <th className="text-right">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {currentSemStats.activeList.map((c) => {
+                                                const diff = getDifficultyLabel(c.difficulty);
+                                                return (
+                                                    <tr key={c.code}>
+                                                        <td className="font-mono font-bold">
+                                                            {c.displayCode}
+                                                            {c.hasLab && (
+                                                                <span className="ml-1.5 badge badge-xs badge-warning badge-soft">
+                                                                    Lab
+                                                                </span>
+                                                            )}
+                                                            <span className="block font-sans font-normal text-[11px] opacity-65">
+                                                                {c.displayTitle}
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            <span className={`badge badge-xs badge-soft ${diff.tone}`}>
+                                                                {diff.text}
+                                                            </span>
+                                                        </td>
+                                                        <td className="font-mono">{c.credits}</td>
+                                                        <td>
+                                                            <select
+                                                                value={c.probableGrade}
+                                                                onChange={(e) =>
+                                                                    onProbableGradeChange?.(c.code, e.target.value)
+                                                                }
+                                                                aria-label={`Probable grade for ${c.displayCode}`}
+                                                                className="select select-xs font-mono font-bold w-24"
+                                                            >
+                                                                {WHAT_IF_GRADES.map((g) => (
+                                                                    <option key={g} value={g}>
+                                                                        {g} ({GRADE_POINTS[g].toFixed(1)})
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </td>
+                                                        <td className="text-right">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onToggleCurrent?.(c)}
+                                                                className="btn btn-xs btn-ghost text-error"
+                                                            >
+                                                                Remove
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
 
                 {/* TAB 1: Goal & What-If */}
                 {activeTab === 'goal' && (
@@ -448,7 +663,7 @@ export default function CgpaPlanner({
                 {activeTab === 'predict' && (
                     <div className="grid gap-4 lg:grid-cols-2">
                         <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-3">
-                            <h3 className="text-sm font-semibold">Predicted Final CGPA (Difficulty-Weighted)</h3>
+                            <h3 className="text-sm font-semibold">Predicted Final CGPA (Grade-Risk Weighted)</h3>
                             <p className="font-mono text-3xl font-bold text-primary">
                                 {difficultyPrediction.expected.toFixed(2)}
                             </p>
@@ -457,26 +672,29 @@ export default function CgpaPlanner({
                                 <span className="font-mono font-semibold text-base-content">
                                     {difficultyPrediction.low.toFixed(2)} – {difficultyPrediction.high.toFixed(2)}
                                 </span>{' '}
-                                across {remaining} remaining credits.
+                                across {remaining} remaining credits
+                                {currentSemStats.activeList.length > 0 &&
+                                    ` (includes ${currentSemStats.activeList.length} current semester probable grades)`}
+                                .
                             </p>
                             <div className="text-xs text-base-content/65 pt-2 border-t border-base-300 space-y-1">
                                 <div>
-                                    • Your difficulty-adjusted performance baseline:{' '}
+                                    • Your adjusted performance baseline:{' '}
                                     <strong className="font-mono">{difficultyPrediction.baseline.toFixed(2)}</strong>
                                     {gpaCredits === 0 && ' (default estimate — mark completed courses to personalize)'}
                                 </div>
                                 <div>
-                                    • Remaining workload: <strong>{difficultyPrediction.hardRemaining}</strong> hard/theory-heavy courses &amp;{' '}
-                                    <strong>{difficultyPrediction.easyRemaining}</strong> lighter GenEd/intro courses.
+                                    • Future workload: <strong>{difficultyPrediction.hardRemaining}</strong> grade-risk courses &amp;{' '}
+                                    <strong>{difficultyPrediction.easyRemaining}</strong> high-scoring GenEd/project courses.
                                 </div>
                             </div>
                         </div>
 
                         <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-2.5">
-                            <h3 className="text-sm font-semibold">Hardest Remaining Courses Impacting Prediction</h3>
+                            <h3 className="text-sm font-semibold">Remaining Courses With Highest Grade-Drop Risk</h3>
                             {remainingCourses.filter((c) => c.difficulty >= 4).length === 0 ? (
                                 <p className="text-xs text-base-content/70">
-                                    No high-difficulty courses left! Your remaining courses are moderate or light, giving you strong upside to raise your CGPA.
+                                    No high grade-drop risk courses left! Your remaining courses have solid project/lab grading buffers.
                                 </p>
                             ) : (
                                 <div className="flex flex-wrap gap-1.5">
@@ -499,8 +717,8 @@ export default function CgpaPlanner({
                                 </div>
                             )}
                             <p className="text-xs text-base-content/60 pt-1">
-                                Tip: Pairing hard 4-credit/lab courses like <span className="font-mono">CSE220</span>,{' '}
-                                <span className="font-mono">CSE321</span>, or <span className="font-mono">CSE420</span> with lighter GenEds helps keep your actual grades at the top of your predicted range.
+                                Tip: Exam-only courses like <span className="font-mono">MAT120</span>,{' '}
+                                <span className="font-mono">MAT215</span>, and <span className="font-mono">CSE331</span> carry steeper grade-drop risk than project-buffered courses like <span className="font-mono">CSE370</span> or <span className="font-mono">CSE470</span>.
                             </p>
                         </div>
                     </div>
@@ -596,7 +814,7 @@ export default function CgpaPlanner({
                                     Suggested Balanced Next Semester (2-Lab Sweet Spot)
                                 </h3>
                                 <p className="text-xs text-base-content/65">
-                                    Built from your currently unlocked courses so hard courses &amp; weekly labs stay balanced.
+                                    Built from your unlocked courses (excluding current semester) so grade-risk courses &amp; weekly labs stay balanced.
                                 </p>
                             </div>
                             <div className="flex items-center gap-2 text-xs">
@@ -617,7 +835,7 @@ export default function CgpaPlanner({
 
                         {balancedPlan.selected.length === 0 ? (
                             <p className="text-xs text-base-content/70">
-                                No unlocked courses available right now (or all courses are completed).
+                                No unlocked courses available right now (or all courses are completed/in progress).
                             </p>
                         ) : (
                             <>
@@ -631,7 +849,7 @@ export default function CgpaPlanner({
                                     </span>
                                     <span>•</span>
                                     <span>
-                                        Hard Courses: <strong className="font-mono">{balancedPlan.hardCount}</strong>
+                                        Grade-Risk Courses: <strong className="font-mono">{balancedPlan.hardCount}</strong>
                                     </span>
                                 </div>
 

@@ -13,9 +13,11 @@ const ALL_PROGRESS_KEYS = [
   'brac_courseflow_cse_v1',
   'brac_courseflow_cse_gened_v1',
   'brac_courseflow_cse_elective_v1',
+  'brac_courseflow_cse_current_v1',
   'brac_courseflow_cs_v1',
   'brac_courseflow_cs_gened_v1',
   'brac_courseflow_cs_elective_v1',
+  'brac_courseflow_cs_current_v1',
 ]
 
 function App() {
