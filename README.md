@@ -2,6 +2,9 @@
 
 An interactive degree planner and prerequisite visualizer built for **BRAC University** **CSE** and **CS** students (`ENG091 + MAT092` combination). Plan your semesters, validate Hard and Soft Prerequisites in real time, configure GenEd streams and CS electives, calculate your CGPA, and export a print-ready degree roadmap.
 
+<img width="800" height="430" alt="brac-courseflow" src="https://github.com/user-attachments/assets/9b007583-2edb-48c5-af4c-4708bf8edc15" />
+
+
 ## Key Features
 
 - **CSE & CS Program Switcher:** Toggle seamlessly between the **12-semester CSE** curriculum and the **11-semester CS** curriculum from the top navigation bar, with separate `localStorage` persistence for each program.
