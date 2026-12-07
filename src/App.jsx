@@ -6,8 +6,29 @@ import Footer from './components/Footer'
 import FallingDots from './components/FallingDots'
 
 const FX_STORAGE_KEY = 'brac_courseflow_bg_fx'
+const PROGRAM_STORAGE_KEY = 'brac_courseflow_program'
+
+const ALL_PROGRESS_KEYS = [
+  'brac_courseflow_cse_v1',
+  'brac_courseflow_cse_gened_v1',
+  'brac_courseflow_cse_elective_v1',
+  'brac_courseflow_cs_v1',
+  'brac_courseflow_cs_gened_v1',
+  'brac_courseflow_cs_elective_v1',
+]
 
 function App() {
+  const [program, setProgram] = useState(() => {
+    try {
+      const saved = localStorage.getItem(PROGRAM_STORAGE_KEY)
+      return saved === 'CS' ? 'CS' : 'CSE'
+    } catch {
+      return 'CSE'
+    }
+  })
+
+  const [resetKey, setResetKey] = useState(0)
+
   const [effectsOn, setEffectsOn] = useState(() => {
     try {
       const saved = localStorage.getItem(FX_STORAGE_KEY)
@@ -15,9 +36,26 @@ function App() {
     } catch {
       // Ignore storage errors
     }
-    // No saved choice: stay off for people who asked their system for less motion
     return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   })
+
+  const handleProgramChange = (nextProgram) => {
+    setProgram(nextProgram)
+    try {
+      localStorage.setItem(PROGRAM_STORAGE_KEY, nextProgram)
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  const handleResetAll = () => {
+    try {
+      ALL_PROGRESS_KEYS.forEach((k) => localStorage.removeItem(k))
+    } catch {
+      // Ignore storage errors
+    }
+    setResetKey((prev) => prev + 1)
+  }
 
   const toggleEffects = () => {
     setEffectsOn((prev) => {
@@ -35,11 +73,17 @@ function App() {
     <>
       {effectsOn && <FallingDots />}
       <div className="relative z-10 min-h-screen flex flex-col">
-        <Navbar effectsOn={effectsOn} onToggleEffects={toggleEffects}></Navbar>
+        <Navbar
+          program={program}
+          onProgramChange={handleProgramChange}
+          onResetAll={handleResetAll}
+          effectsOn={effectsOn}
+          onToggleEffects={toggleEffects}
+        />
         <main className="flex-1">
-          <Cse></Cse>
+          <Cse key={`${program}-${resetKey}`} program={program} />
         </main>
-        <Footer></Footer>
+        <Footer />
       </div>
     </>
   )

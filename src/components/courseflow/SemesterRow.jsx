@@ -7,10 +7,12 @@ export default function SemesterRow({
     visibleCourses,
     completed,
     genEdSelections,
+    electiveSelections = {},
     isCoursePassed,
     getCourseLockState,
     getRelationState,
     onGenEdSelect,
+    onElectiveSelect,
     onHover,
     onLeave,
     onToggle,
@@ -69,7 +71,10 @@ export default function SemesterRow({
                             relation={getRelationState(course.code)}
                             genEdSelection={genEdSelections[course.code]}
                             allGenEdSelections={genEdSelections}
+                            electiveSelection={electiveSelections[course.code]}
+                            allElectiveSelections={electiveSelections}
                             onGenEdSelect={onGenEdSelect}
+                            onElectiveSelect={onElectiveSelect}
                             onHover={onHover}
                             onLeave={onLeave}
                             onToggle={onToggle}

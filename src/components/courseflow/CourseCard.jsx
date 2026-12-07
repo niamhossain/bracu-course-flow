@@ -1,5 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { CATEGORY_STYLES, GENED_SLOTS, GENED_STREAMS } from '../../data/cseData';
+import {
+    CS_CSE_ELECTIVES,
+    CS_ELECTIVE_SLOTS,
+    OUTSIDE_CSE_DEPARTMENTS,
+} from '../../data/csData';
 import { Lock, Check, Info, X, ChevronDown, ChevronUp } from '../Icons';
 import GradePicker from './GradePicker';
 
@@ -12,7 +17,10 @@ export default function CourseCard({
     relation,
     genEdSelection,
     allGenEdSelections,
+    electiveSelection,
+    allElectiveSelections = {},
     onGenEdSelect,
+    onElectiveSelect,
     onHover,
     onLeave,
     onToggle,
@@ -20,6 +28,7 @@ export default function CourseCard({
 }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [customMode, setCustomMode] = useState(false);
+    const [customDept, setCustomDept] = useState(OUTSIDE_CSE_DEPARTMENTS[0]);
     const [customCode, setCustomCode] = useState('');
     const [customError, setCustomError] = useState('');
     const [gradeOpen, setGradeOpen] = useState(false);
@@ -39,8 +48,14 @@ export default function CourseCard({
     const failed = grade === 'F';
     const catStyle = CATEGORY_STYLES[course.category];
     const isGenEdSlot = Boolean(course.isGenEdSlot);
-    const selectedCode = genEdSelection?.code || '';
-    const needsSelection = isGenEdSlot && !selectedCode;
+    const isElectiveSlot = Boolean(course.isElectiveSlot);
+
+    const selectedCode = isGenEdSlot
+        ? genEdSelection?.code || ''
+        : isElectiveSlot
+            ? electiveSelection?.code || ''
+            : '';
+    const needsSelection = (isGenEdSlot || isElectiveSlot) && !selectedCode;
 
     let cardColorClass = catStyle.card;
     if (passed) {
@@ -55,13 +70,15 @@ export default function CourseCard({
     const accentBar = passed ? 'bg-emerald-500' : failed ? 'bg-error' : catStyle.bar;
 
     let relationRing = '';
-    if (relation === 'selected') relationRing = 'ring-2 ring-primary ring-offset-2 ring-offset-base-100 shadow-lg';
+    if (relation === 'selected')
+        relationRing = 'ring-2 ring-primary ring-offset-2 ring-offset-base-100 shadow-lg';
     else if (relation === 'hard-prereq') relationRing = 'ring-2 ring-error';
     else if (relation === 'soft-prereq') relationRing = 'ring-2 ring-warning';
-    else if (relation === 'hard-unlock' || relation === 'soft-unlock') relationRing = 'ring-2 ring-success';
+    else if (relation === 'hard-unlock' || relation === 'soft-unlock')
+        relationRing = 'ring-2 ring-success';
     else if (relation === 'dimmed') relationRing = 'opacity-35';
 
-    // Compute how many courses from each stream are selected in OTHER GenEd cards
+    // --- GenEd Stream Availability Logic ---
     const getOtherStreamCounts = () => {
         const counts = { stream2: 0, stream3: 0, stream4: 0, stream5: 0, external: 0 };
         Object.entries(allGenEdSelections).forEach(([slotId, val]) => {
@@ -72,17 +89,15 @@ export default function CourseCard({
         return counts;
     };
 
-    // Check if picking a given stream in THIS card leaves enough remaining slots for unfulfilled mandatory streams (Streams 3, 4, 5)
     const getStreamAvailability = (targetStream) => {
         const otherCounts = getOtherStreamCounts();
         const otherUsedSlots = Object.entries(allGenEdSelections).filter(
             ([slotId, val]) => slotId !== course.code && Boolean(val?.code)
         ).length;
 
-        const totalSlots = GENED_SLOTS.length; // 5 slots
+        const totalSlots = GENED_SLOTS.length;
         const remainingSlotsAfterThis = totalSlots - (otherUsedSlots + 1);
 
-        // 1. Check hard cap for the target stream
         const streamObj = GENED_STREAMS[targetStream];
         if (streamObj && otherCounts[targetStream] >= streamObj.maxAllowed) {
             return {
@@ -91,7 +106,6 @@ export default function CourseCard({
             };
         }
 
-        // 2. Check combined cap for non-mandatory options (Stream 2 Optional + Outside CSE share the 2 elective slots)
         const hypotheticalCounts = {
             ...otherCounts,
             [targetStream]: (otherCounts[targetStream] || 0) + 1,
@@ -129,6 +143,44 @@ export default function CourseCard({
         return getStreamAvailability(streamKey);
     };
 
+    // --- CS Elective Availability Logic ---
+    // Rule: At least 1 of the 7 electives must be from CSE; up to 6 can be outside CSE.
+    const getOutsideCseElectiveAvailability = () => {
+        const otherEntries = Object.entries(allElectiveSelections).filter(
+            ([slotId, val]) => slotId !== course.code && Boolean(val?.code)
+        );
+        const otherCseCount = otherEntries.filter(([, val]) => val.type === 'cse').length;
+        const otherExternalCount = otherEntries.filter(([, val]) => val.type === 'external').length;
+        const maxExternalAllowed = CS_ELECTIVE_SLOTS.length - 1; // 6 max outside CSE
+
+        if (otherCseCount === 0 && otherExternalCount >= maxExternalAllowed) {
+            return {
+                disabled: true,
+                reason: 'Locked: At least 1 elective must be from CSE',
+            };
+        }
+        return { disabled: false, reason: '' };
+    };
+
+    const getElectiveItemAvailability = (item) => {
+        if (!item.active) {
+            return {
+                disabled: true,
+                reason: 'Inactive course — not currently offered',
+            };
+        }
+        if (selectedCode === item.code) {
+            return { disabled: false, reason: '' };
+        }
+        const alreadyPickedElsewhere = Object.entries(allElectiveSelections).some(
+            ([slotId, val]) => slotId !== course.code && val?.code === item.code
+        );
+        if (alreadyPickedElsewhere) {
+            return { disabled: true, reason: 'Already selected in another Elective card' };
+        }
+        return { disabled: false, reason: '' };
+    };
+
     const handleCardClick = () => {
         if (isLocked) return;
         if (needsSelection) {
@@ -138,14 +190,27 @@ export default function CourseCard({
         onToggle(course);
     };
 
-    const handlePickOption = (streamKey, pickedCode) => {
+    const handlePickGenEdOption = (streamKey, pickedCode) => {
         onGenEdSelect(course.code, { stream: streamKey, code: pickedCode });
         setMenuOpen(false);
         setCustomMode(false);
         setCustomError('');
     };
 
-    const handleCustomSubmit = (e) => {
+    const handlePickCseElective = (item) => {
+        onElectiveSelect(course.code, {
+            type: 'cse',
+            code: item.code,
+            title: item.title,
+            hp: item.hp || [],
+            sp: item.sp || [],
+        });
+        setMenuOpen(false);
+        setCustomMode(false);
+        setCustomError('');
+    };
+
+    const handleCustomGenEdSubmit = (e) => {
         e.preventDefault();
         e.stopPropagation();
         setCustomError('');
@@ -177,8 +242,70 @@ export default function CourseCard({
         setMenuOpen(false);
     };
 
-    const externalAvailability = getStreamAvailability('external');
+    const handleCustomElectiveSubmit = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setCustomError('');
+        const cleaned = customCode.trim().toUpperCase();
+        if (!cleaned) {
+            setCustomError('Enter a course code or name.');
+            return;
+        }
+        if (cleaned.startsWith('CSE')) {
+            setCustomError('Select CSE courses from the CSE list above.');
+            return;
+        }
+        const alreadyPicked = Object.entries(allElectiveSelections).some(
+            ([slotId, val]) => slotId !== course.code && val?.code === cleaned
+        );
+        if (alreadyPicked) {
+            setCustomError(`${cleaned} is already selected in another Elective card.`);
+            return;
+        }
+        const extCheck = getOutsideCseElectiveAvailability();
+        if (extCheck.disabled) {
+            setCustomError(extCheck.reason);
+            return;
+        }
+        const deptShort = customDept.split('—')[0].trim();
+        onElectiveSelect(course.code, {
+            type: 'external',
+            department: deptShort,
+            code: cleaned,
+            title: `Elective (${deptShort})`,
+            hp: [],
+            sp: [],
+        });
+        setCustomMode(false);
+        setCustomCode('');
+        setCustomError('');
+        setMenuOpen(false);
+    };
+
+    const externalGenEdAvailability = getStreamAvailability('external');
+    const externalElectiveAvailability = getOutsideCseElectiveAvailability();
     const otherCounts = getOtherStreamCounts();
+
+    const activeCseElectives = CS_CSE_ELECTIVES.filter((item) => item.active);
+    const inactiveCseElectives = CS_CSE_ELECTIVES.filter((item) => !item.active);
+
+    const cseElectiveCount = Object.values(allElectiveSelections).filter(
+        (v) => v?.type === 'cse'
+    ).length;
+
+    const getSubtitle = () => {
+        if (isGenEdSlot && selectedCode && genEdSelection?.stream) {
+            return genEdSelection.stream === 'external'
+                ? 'GenEd Elective (Outside CSE)'
+                : GENED_STREAMS[genEdSelection.stream]?.label;
+        }
+        if (isElectiveSlot && selectedCode && electiveSelection) {
+            return electiveSelection.type === 'external'
+                ? `Outside CSE (${electiveSelection.department || 'External'})`
+                : electiveSelection.title || 'CSE Elective';
+        }
+        return course.title;
+    };
 
     return (
         <div
@@ -187,7 +314,9 @@ export default function CourseCard({
                 isLocked
                     ? lockReason
                     : needsSelection
-                        ? 'Click to choose a GenEd course'
+                        ? isElectiveSlot
+                            ? 'Click to choose an Elective course'
+                            : 'Click to choose a GenEd course'
                         : passed
                             ? 'Click to unmark completed'
                             : 'Click to mark completed'
@@ -196,9 +325,15 @@ export default function CourseCard({
             onMouseLeave={onLeave}
             onClick={handleCardClick}
             className={`group relative rounded-xl border p-3.5 pl-5 transition-all duration-200 flex flex-col justify-between select-none ${menuOpen || gradeOpen ? 'z-40' : ''
-                } ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'} ${cardColorClass} ${relationRing}`}
+                } ${isLocked
+                    ? 'cursor-not-allowed'
+                    : 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md'
+                } ${cardColorClass} ${relationRing}`}
         >
-            <span aria-hidden="true" className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`} />
+            <span
+                aria-hidden="true"
+                className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`}
+            />
 
             {/* Top Row: Code + Status */}
             <div>
@@ -208,11 +343,7 @@ export default function CourseCard({
                             {selectedCode ? selectedCode : course.code}
                         </h3>
                         <p className="text-xs opacity-70 line-clamp-2 mt-0.5 min-h-[2rem] leading-snug">
-                            {selectedCode && genEdSelection?.stream
-                                ? genEdSelection.stream === 'external'
-                                    ? 'GenEd Elective (Outside CSE)'
-                                    : GENED_STREAMS[genEdSelection.stream]?.label
-                                : course.title}
+                            {getSubtitle()}
                         </p>
                     </div>
 
@@ -230,17 +361,25 @@ export default function CourseCard({
                             <Info className="w-4 h-4" />
                         </button>
                         {passed ? (
-                            <span className="badge badge-xs badge-success badge-soft gap-1 font-semibold"><Check className="w-2.5 h-2.5" /> Done</span>
+                            <span className="badge badge-xs badge-success badge-soft gap-1 font-semibold">
+                                <Check className="w-2.5 h-2.5" /> Done
+                            </span>
                         ) : failed ? (
-                            <span className="badge badge-xs badge-error badge-soft font-semibold">Retake</span>
+                            <span className="badge badge-xs badge-error badge-soft font-semibold">
+                                Retake
+                            </span>
                         ) : isLocked ? (
-                            <span className="badge badge-xs badge-ghost gap-1 opacity-85"><Lock className="w-2.5 h-2.5" /> Locked</span>
+                            <span className="badge badge-xs badge-ghost gap-1 opacity-85">
+                                <Lock className="w-2.5 h-2.5" /> Locked
+                            </span>
                         ) : needsSelection ? (
                             <span className="badge badge-xs badge-warning badge-soft font-medium">
                                 Select
                             </span>
                         ) : !course.isMilestone ? (
-                            <span className="badge badge-xs badge-info badge-soft font-medium">Ready</span>
+                            <span className="badge badge-xs badge-info badge-soft font-medium">
+                                Ready
+                            </span>
                         ) : (
                             <span className="badge badge-xs badge-ghost opacity-70">0 Cr</span>
                         )}
@@ -251,7 +390,7 @@ export default function CourseCard({
                 {isGenEdSlot && (
                     <div ref={dropdownRef} className="relative mt-2" onClick={(e) => e.stopPropagation()}>
                         {customMode ? (
-                            <form onSubmit={handleCustomSubmit} className="space-y-1">
+                            <form onSubmit={handleCustomGenEdSubmit} className="space-y-1">
                                 <div className="flex items-center gap-1">
                                     <input
                                         type="text"
@@ -262,7 +401,8 @@ export default function CourseCard({
                                         }}
                                         placeholder="e.g. ARC101"
                                         aria-invalid={Boolean(customError)}
-                                        className={`input input-bordered input-xs w-full bg-base-100 text-base-content uppercase ${customError ? 'input-error' : ''}`}
+                                        className={`input input-bordered input-xs w-full bg-base-100 text-base-content uppercase ${customError ? 'input-error' : ''
+                                            }`}
                                         autoFocus
                                     />
                                     <button type="submit" className="btn btn-xs btn-primary px-2">
@@ -280,7 +420,10 @@ export default function CourseCard({
                                     </button>
                                 </div>
                                 {customError && (
-                                    <p role="alert" className="text-[11px] leading-snug text-error bg-base-100 rounded-md px-2 py-1 border border-error/30">
+                                    <p
+                                        role="alert"
+                                        className="text-[11px] leading-snug text-error bg-base-100 rounded-md px-2 py-1 border border-error/30"
+                                    >
                                         {customError}
                                     </p>
                                 )}
@@ -293,9 +436,15 @@ export default function CourseCard({
                                     className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-base-100 text-base-content border border-base-300 hover:border-primary cursor-pointer"
                                 >
                                     <span className="truncate">
-                                        {selectedCode ? `${selectedCode} (Change)` : '-- Choose Stream & Course --'}
+                                        {selectedCode
+                                            ? `${selectedCode} (Change)`
+                                            : '-- Choose Stream & Course --'}
                                     </span>
-                                    {menuOpen ? <ChevronUp className="w-3 h-3 opacity-70" /> : <ChevronDown className="w-3 h-3 opacity-70" />}
+                                    {menuOpen ? (
+                                        <ChevronUp className="w-3 h-3 opacity-70" />
+                                    ) : (
+                                        <ChevronDown className="w-3 h-3 opacity-70" />
+                                    )}
                                 </button>
 
                                 {menuOpen && (
@@ -309,7 +458,8 @@ export default function CourseCard({
                                                 }}
                                                 className="w-full text-left px-2 py-1 rounded-md text-error hover:bg-error/10 font-medium cursor-pointer"
                                             >
-                                                <X className="w-3 h-3 inline mr-1 -mt-0.5" />Clear Selection
+                                                <X className="w-3 h-3 inline mr-1 -mt-0.5" />
+                                                Clear Selection
                                             </button>
                                         )}
 
@@ -317,41 +467,59 @@ export default function CourseCard({
                                             const streamObj = GENED_STREAMS[streamKey];
                                             const streamStatus = getStreamAvailability(streamKey);
                                             const totalInStream =
-                                                otherCounts[streamKey] + (genEdSelection?.stream === streamKey ? 1 : 0);
+                                                otherCounts[streamKey] +
+                                                (genEdSelection?.stream === streamKey ? 1 : 0);
 
                                             return (
                                                 <div key={streamKey}>
                                                     <div
-                                                        title={streamStatus.disabled ? streamStatus.reason : ''}
+                                                        title={
+                                                            streamStatus.disabled
+                                                                ? streamStatus.reason
+                                                                : ''
+                                                        }
                                                         className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center justify-between ${streamStatus.disabled
                                                             ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
                                                             : 'bg-base-200/70 text-base-content/70'
                                                             }`}
                                                     >
-                                                        <span className="truncate">{streamObj.label}</span>
+                                                        <span className="truncate">
+                                                            {streamObj.label}
+                                                        </span>
                                                         <span className="shrink-0 ml-1">
                                                             {totalInStream}/{streamObj.maxAllowed}
-                                                            {streamStatus.disabled && <Lock className="w-2.5 h-2.5 inline ml-1 -mt-0.5" />}
+                                                            {streamStatus.disabled && (
+                                                                <Lock className="w-2.5 h-2.5 inline ml-1 -mt-0.5" />
+                                                            )}
                                                         </span>
                                                     </div>
 
                                                     <div className="mt-1 grid grid-cols-2 gap-1">
                                                         {streamObj.courses.map((optCode) => {
-                                                            const { disabled, reason } = getOptionAvailability(
-                                                                streamKey,
-                                                                optCode
-                                                            );
-                                                            const isCurrent = selectedCode === optCode;
+                                                            const { disabled, reason } =
+                                                                getOptionAvailability(
+                                                                    streamKey,
+                                                                    optCode
+                                                                );
+                                                            const isCurrent =
+                                                                selectedCode === optCode;
 
                                                             return (
                                                                 <button
                                                                     key={optCode}
                                                                     type="button"
                                                                     aria-disabled={disabled}
-                                                                    title={disabled ? reason : `Select ${optCode}`}
+                                                                    title={
+                                                                        disabled
+                                                                            ? reason
+                                                                            : `Select ${optCode}`
+                                                                    }
                                                                     onClick={() => {
                                                                         if (disabled) return;
-                                                                        handlePickOption(streamKey, optCode);
+                                                                        handlePickGenEdOption(
+                                                                            streamKey,
+                                                                            optCode
+                                                                        );
                                                                     }}
                                                                     className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
                                                                         ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
@@ -361,7 +529,9 @@ export default function CourseCard({
                                                                         }`}
                                                                 >
                                                                     <span>{optCode}</span>
-                                                                    {disabled && <Lock className="w-2.5 h-2.5" />}
+                                                                    {disabled && (
+                                                                        <Lock className="w-2.5 h-2.5" />
+                                                                    )}
                                                                 </button>
                                                             );
                                                         })}
@@ -370,29 +540,222 @@ export default function CourseCard({
                                             );
                                         })}
 
-                                        {/* Outside CSE Department Custom Elective Option */}
                                         <div className="pt-1 border-t border-base-200">
                                             <button
                                                 type="button"
-                                                aria-disabled={externalAvailability.disabled}
+                                                aria-disabled={externalGenEdAvailability.disabled}
                                                 title={
-                                                    externalAvailability.disabled
-                                                        ? externalAvailability.reason
+                                                    externalGenEdAvailability.disabled
+                                                        ? externalGenEdAvailability.reason
                                                         : 'Enter any elective course outside the CSE department'
                                                 }
                                                 onClick={() => {
-                                                    if (externalAvailability.disabled) return;
+                                                    if (externalGenEdAvailability.disabled) return;
                                                     setMenuOpen(false);
                                                     setCustomMode(true);
                                                 }}
-                                                className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalAvailability.disabled
+                                                className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalGenEdAvailability.disabled
                                                     ? 'opacity-40 text-base-content/50 cursor-not-allowed'
                                                     : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
-                                                {externalAvailability.disabled && <Lock className="w-2.5 h-2.5" />}
+                                                {externalGenEdAvailability.disabled && (
+                                                    <Lock className="w-2.5 h-2.5" />
+                                                )}
                                             </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {/* CS Elective Dropdown Selector */}
+                {isElectiveSlot && (
+                    <div ref={dropdownRef} className="relative mt-2" onClick={(e) => e.stopPropagation()}>
+                        {customMode ? (
+                            <form onSubmit={handleCustomElectiveSubmit} className="space-y-1.5">
+                                <select
+                                    value={customDept}
+                                    onChange={(e) => setCustomDept(e.target.value)}
+                                    aria-label="Choose department"
+                                    className="select select-bordered select-xs w-full bg-base-100 text-base-content"
+                                >
+                                    {OUTSIDE_CSE_DEPARTMENTS.map((dept) => (
+                                        <option key={dept} value={dept}>
+                                            {dept}
+                                        </option>
+                                    ))}
+                                </select>
+                                <div className="flex items-center gap-1">
+                                    <input
+                                        type="text"
+                                        value={customCode}
+                                        onChange={(e) => {
+                                            setCustomCode(e.target.value);
+                                            if (customError) setCustomError('');
+                                        }}
+                                        placeholder="Course code / name"
+                                        aria-invalid={Boolean(customError)}
+                                        className={`input input-bordered input-xs w-full bg-base-100 text-base-content uppercase ${customError ? 'input-error' : ''
+                                            }`}
+                                        autoFocus
+                                    />
+                                    <button type="submit" className="btn btn-xs btn-primary px-2">
+                                        Set
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setCustomMode(false);
+                                            setCustomError('');
+                                        }}
+                                        className="btn btn-xs btn-ghost px-1.5"
+                                    >
+                                        <X className="w-3 h-3" />
+                                    </button>
+                                </div>
+                                {customError && (
+                                    <p
+                                        role="alert"
+                                        className="text-[11px] leading-snug text-error bg-base-100 rounded-md px-2 py-1 border border-error/30"
+                                    >
+                                        {customError}
+                                    </p>
+                                )}
+                            </form>
+                        ) : (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setMenuOpen((prev) => !prev)}
+                                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-base-100 text-base-content border border-base-300 hover:border-primary cursor-pointer"
+                                >
+                                    <span className="truncate">
+                                        {selectedCode
+                                            ? `${selectedCode} (Change)`
+                                            : '-- Choose Elective --'}
+                                    </span>
+                                    {menuOpen ? (
+                                        <ChevronUp className="w-3 h-3 opacity-70" />
+                                    ) : (
+                                        <ChevronDown className="w-3 h-3 opacity-70" />
+                                    )}
+                                </button>
+
+                                {menuOpen && (
+                                    <div className="absolute left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-xl bg-base-100 text-base-content border border-base-300 shadow-2xl z-40 p-2 space-y-2 text-xs">
+                                        {selectedCode && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onElectiveSelect(course.code, null);
+                                                    setMenuOpen(false);
+                                                }}
+                                                className="w-full text-left px-2 py-1 rounded-md text-error hover:bg-error/10 font-medium cursor-pointer"
+                                            >
+                                                <X className="w-3 h-3 inline mr-1 -mt-0.5" />
+                                                Clear Selection
+                                            </button>
+                                        )}
+
+                                        {/* Active CSE Electives */}
+                                        <div>
+                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md bg-base-200/70 text-base-content/70 flex items-center justify-between">
+                                                <span>CSE Electives (Active)</span>
+                                                <span className="shrink-0 ml-1">
+                                                    {cseElectiveCount} CSE (min 1)
+                                                </span>
+                                            </div>
+                                            <div className="mt-1 grid grid-cols-2 gap-1">
+                                                {activeCseElectives.map((item) => {
+                                                    const { disabled, reason } =
+                                                        getElectiveItemAvailability(item);
+                                                    const isCurrent = selectedCode === item.code;
+
+                                                    return (
+                                                        <button
+                                                            key={item.code}
+                                                            type="button"
+                                                            aria-disabled={disabled}
+                                                            title={
+                                                                disabled
+                                                                    ? `${item.title} — ${reason}`
+                                                                    : `${item.title}${item.hp.length ? ` (HP: ${item.hp.join(', ')})` : ''
+                                                                    }${item.sp.length ? ` (SP: ${item.sp.join(', ')})` : ''
+                                                                    }`
+                                                            }
+                                                            onClick={() => {
+                                                                if (disabled) return;
+                                                                handlePickCseElective(item);
+                                                            }}
+                                                            className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
+                                                                ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                : isCurrent
+                                                                    ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                    : 'hover:bg-base-200 cursor-pointer'
+                                                                }`}
+                                                        >
+                                                            <span>{item.code}</span>
+                                                            {disabled && (
+                                                                <Lock className="w-2.5 h-2.5" />
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Outside CSE Department Custom Elective */}
+                                        <div className="pt-1 border-t border-base-200">
+                                            <button
+                                                type="button"
+                                                aria-disabled={externalElectiveAvailability.disabled}
+                                                title={
+                                                    externalElectiveAvailability.disabled
+                                                        ? externalElectiveAvailability.reason
+                                                        : 'Choose a department and enter a non-CSE elective'
+                                                }
+                                                onClick={() => {
+                                                    if (externalElectiveAvailability.disabled) return;
+                                                    setMenuOpen(false);
+                                                    setCustomMode(true);
+                                                }}
+                                                className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalElectiveAvailability.disabled
+                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                    }`}
+                                            >
+                                                <span>+ Outside CSE Elective...</span>
+                                                {externalElectiveAvailability.disabled && (
+                                                    <Lock className="w-2.5 h-2.5" />
+                                                )}
+                                            </button>
+                                        </div>
+
+                                        {/* Inactive CSE Electives (Shown at bottom, unselectable) */}
+                                        <div className="pt-1 border-t border-base-200">
+                                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md bg-base-200/40 text-base-content/45 flex items-center justify-between">
+                                                <span>CSE Electives (Inactive)</span>
+                                                <Lock className="w-2.5 h-2.5" />
+                                            </div>
+                                            <div className="mt-1 grid grid-cols-2 gap-1">
+                                                {inactiveCseElectives.map((item) => (
+                                                    <button
+                                                        key={item.code}
+                                                        type="button"
+                                                        aria-disabled="true"
+                                                        title={`${item.title} — Inactive course (not currently offered)`}
+                                                        onClick={(e) => e.preventDefault()}
+                                                        className="px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed"
+                                                    >
+                                                        <span>{item.code}</span>
+                                                        <Lock className="w-2.5 h-2.5" />
+                                                    </button>
+                                                ))}
+                                            </div>
                                         </div>
                                     </div>
                                 )}

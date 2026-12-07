@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { GENED_STREAMS, GRADE_POINTS, SEMESTERS } from '../data/cseData';
+import { GENED_STREAMS, GRADE_POINTS, SEMESTERS as CSE_SEMESTERS } from '../data/cseData';
+import { CS_SEMESTERS, CS_CSE_ELECTIVES } from '../data/csData';
 import StatsHeader from './courseflow/StatsHeader';
 import FilterControls from './courseflow/FilterControls';
 import InspectorBar from './courseflow/InspectorBar';
@@ -7,10 +8,14 @@ import SemesterRow from './courseflow/SemesterRow';
 import CgpaPlanner from './courseflow/CgpaPlanner';
 import { Search } from './Icons';
 
-const STORAGE_KEY = 'brac_courseflow_cse_v1';
-const GENED_STORAGE_KEY = 'brac_courseflow_cse_gened_v1';
+export default function Cse({ program = 'CSE' }) {
+    const isCS = program === 'CS';
+    const STORAGE_KEY = isCS ? 'brac_courseflow_cs_v1' : 'brac_courseflow_cse_v1';
+    const GENED_STORAGE_KEY = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cse_gened_v1';
+    const ELECTIVE_STORAGE_KEY = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1';
 
-export default function Cse() {
+    const baseSemesters = isCS ? CS_SEMESTERS : CSE_SEMESTERS;
+
     const [completed, setCompleted] = useState(() => {
         try {
             const saved = localStorage.getItem(STORAGE_KEY);
@@ -29,6 +34,15 @@ export default function Cse() {
         }
     });
 
+    const [electiveSelections, setElectiveSelections] = useState(() => {
+        try {
+            const saved = localStorage.getItem(ELECTIVE_STORAGE_KEY);
+            return saved ? JSON.parse(saved) : {};
+        } catch {
+            return {};
+        }
+    });
+
     const [focusedCode, setFocusedCode] = useState(null);
     const [filterMode, setFilterMode] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
@@ -39,7 +53,7 @@ export default function Cse() {
         } catch {
             // Ignore storage quota errors
         }
-    }, [completed]);
+    }, [STORAGE_KEY, completed]);
 
     useEffect(() => {
         try {
@@ -47,9 +61,34 @@ export default function Cse() {
         } catch {
             // Ignore storage quota errors
         }
-    }, [genEdSelections]);
+    }, [GENED_STORAGE_KEY, genEdSelections]);
 
-    const allCourses = useMemo(() => SEMESTERS.flatMap((s) => s.courses), []);
+    useEffect(() => {
+        try {
+            localStorage.setItem(ELECTIVE_STORAGE_KEY, JSON.stringify(electiveSelections));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }, [ELECTIVE_STORAGE_KEY, electiveSelections]);
+
+    const semesters = useMemo(() => {
+        return baseSemesters.map((sem) => ({
+            ...sem,
+            courses: sem.courses.map((c) => {
+                if (c.isElectiveSlot && electiveSelections[c.code]) {
+                    const sel = electiveSelections[c.code];
+                    return {
+                        ...c,
+                        hp: sel.hp || [],
+                        sp: sel.sp || [],
+                    };
+                }
+                return c;
+            }),
+        }));
+    }, [baseSemesters, electiveSelections]);
+
+    const allCourses = useMemo(() => semesters.flatMap((s) => s.courses), [semesters]);
 
     const courseMap = useMemo(() => {
         const map = {};
@@ -59,25 +98,60 @@ export default function Cse() {
         return map;
     }, [allCourses]);
 
+    const pickedCodeToSlot = useMemo(() => {
+        const map = {};
+        Object.entries(electiveSelections).forEach(([slotCode, val]) => {
+            if (val?.code) map[val.code] = slotCode;
+        });
+        Object.entries(genEdSelections).forEach(([slotCode, val]) => {
+            if (val?.code) map[val.code] = slotCode;
+        });
+        return map;
+    }, [electiveSelections, genEdSelections]);
+
     const unlocksMap = useMemo(() => {
         const map = {};
         allCourses.forEach((c) => {
             map[c.code] = { hard: [], soft: [] };
         });
         allCourses.forEach((c) => {
+            const displayLabel =
+                electiveSelections[c.code]?.code || genEdSelections[c.code]?.code || c.code;
             c.hp.forEach((req) => {
-                if (map[req]) map[req].hard.push(c.code);
+                const targetKey = map[req] ? req : pickedCodeToSlot[req];
+                if (targetKey && map[targetKey]) map[targetKey].hard.push(displayLabel);
             });
             c.sp.forEach((req) => {
-                if (map[req]) map[req].soft.push(c.code);
+                const targetKey = map[req] ? req : pickedCodeToSlot[req];
+                if (targetKey && map[targetKey]) map[targetKey].soft.push(displayLabel);
             });
         });
         return map;
-    }, [allCourses]);
+    }, [allCourses, electiveSelections, genEdSelections, pickedCodeToSlot]);
+
+    const allGenEdCatalogText = useMemo(() => {
+        return Object.values(GENED_STREAMS)
+            .flatMap((stream) => [stream.label, ...stream.courses])
+            .join(' ')
+            .toLowerCase();
+    }, []);
+
+    const allCsElectiveCatalogText = useMemo(() => {
+        return CS_CSE_ELECTIVES
+            .map((item) => `${item.code} ${item.title}`)
+            .join(' ')
+            .toLowerCase();
+    }, []);
 
     const isCoursePassed = (code, progressObj = completed) => {
-        const grade = progressObj[code];
-        return Boolean(grade && grade !== 'F');
+        const directGrade = progressObj[code];
+        if (directGrade && directGrade !== 'F') return true;
+        const mappedSlot = pickedCodeToSlot[code];
+        if (mappedSlot) {
+            const slotGrade = progressObj[mappedSlot];
+            return Boolean(slotGrade && slotGrade !== 'F');
+        }
+        return false;
     };
 
     const getCourseLockState = (course, progressObj = completed) => {
@@ -91,14 +165,14 @@ export default function Cse() {
         return { locked: false, reason: '' };
     };
 
-    const pruneInvalidCourses = (progressObj) => {
+    const pruneInvalidCourses = (progressObj, activeCourseMap = courseMap) => {
         const cleaned = { ...progressObj };
         let changed = true;
 
         while (changed) {
             changed = false;
             for (const code of Object.keys(cleaned)) {
-                const course = courseMap[code];
+                const course = activeCourseMap[code];
                 if (course && getCourseLockState(course, cleaned).locked) {
                     delete cleaned[code];
                     changed = true;
@@ -138,10 +212,41 @@ export default function Cse() {
         });
     };
 
+    const handleElectiveSelect = (slotCode, selectionObj) => {
+        setElectiveSelections((prevSel) => {
+            const nextSel = { ...prevSel };
+            if (!selectionObj) {
+                delete nextSel[slotCode];
+            } else {
+                nextSel[slotCode] = selectionObj;
+            }
+
+            const nextMap = { ...courseMap };
+            if (nextMap[slotCode]) {
+                nextMap[slotCode] = {
+                    ...nextMap[slotCode],
+                    hp: selectionObj?.hp || [],
+                    sp: selectionObj?.sp || [],
+                };
+            }
+
+            setCompleted((prevComp) => {
+                const nextComp = { ...prevComp };
+                if (!selectionObj) {
+                    delete nextComp[slotCode];
+                }
+                return pruneInvalidCourses(nextComp, nextMap);
+            });
+
+            return nextSel;
+        });
+    };
+
     const toggleCourse = (course) => {
         const currentlySelected = Boolean(completed[course.code]);
         if (!currentlySelected && getCourseLockState(course).locked) return;
         if (!currentlySelected && course.isGenEdSlot && !genEdSelections[course.code]?.code) return;
+        if (!currentlySelected && course.isElectiveSlot && !electiveSelections[course.code]?.code) return;
 
         setCompleted((prev) => {
             const next = { ...prev };
@@ -166,7 +271,6 @@ export default function Cse() {
         });
     };
 
-    // Print in the light theme so cards stay readable on paper, then restore.
     const handlePrint = () => {
         const root = document.documentElement;
         const previous = root.getAttribute('data-theme');
@@ -182,6 +286,7 @@ export default function Cse() {
     const resetProgress = () => {
         setCompleted({});
         setGenEdSelections({});
+        setElectiveSelections({});
         setFocusedCode(null);
     };
 
@@ -217,20 +322,52 @@ export default function Cse() {
         if (focusedCode === code) return 'selected';
         const focused = courseMap[focusedCode];
         if (!focused) return 'normal';
-        if (focused.hp.includes(code)) return 'hard-prereq';
-        if (focused.sp.includes(code)) return 'soft-prereq';
-        if (unlocksMap[focusedCode]?.hard.includes(code)) return 'hard-unlock';
-        if (unlocksMap[focusedCode]?.soft.includes(code)) return 'soft-unlock';
+
+        const cardPickedCode = electiveSelections[code]?.code || genEdSelections[code]?.code;
+        const matchesReq = (reqList) =>
+            reqList.includes(code) || (cardPickedCode && reqList.includes(cardPickedCode));
+
+        if (matchesReq(focused.hp)) return 'hard-prereq';
+        if (matchesReq(focused.sp)) return 'soft-prereq';
+
+        const focusedDisplay =
+            electiveSelections[focusedCode]?.code || genEdSelections[focusedCode]?.code || focusedCode;
+        if (
+            unlocksMap[focusedCode]?.hard.includes(code) ||
+            unlocksMap[focusedCode]?.hard.includes(focusedDisplay) ||
+            courseMap[code]?.hp.includes(focusedCode) ||
+            (electiveSelections[focusedCode]?.code &&
+                courseMap[code]?.hp.includes(electiveSelections[focusedCode].code))
+        ) {
+            return 'hard-unlock';
+        }
+        if (
+            courseMap[code]?.sp.includes(focusedCode) ||
+            (electiveSelections[focusedCode]?.code &&
+                courseMap[code]?.sp.includes(electiveSelections[focusedCode].code))
+        ) {
+            return 'soft-unlock';
+        }
         return 'dimmed';
     };
 
     const matchesFilter = (course) => {
         const q = searchQuery.trim().toLowerCase();
         if (q) {
-            const pickedCode = genEdSelections[course.code]?.code?.toLowerCase() || '';
-            const inCode = course.code.toLowerCase().includes(q) || pickedCode.includes(q);
-            const inTitle = course.title.toLowerCase().includes(q);
-            if (!inCode && !inTitle) return false;
+            const pickedGenEd = genEdSelections[course.code]?.code?.toLowerCase() || '';
+            const pickedElective = electiveSelections[course.code]?.code?.toLowerCase() || '';
+            const pickedElectiveTitle = electiveSelections[course.code]?.title?.toLowerCase() || '';
+
+            const inCode =
+                course.code.toLowerCase().includes(q) ||
+                pickedGenEd.includes(q) ||
+                pickedElective.includes(q);
+            const inTitle =
+                course.title.toLowerCase().includes(q) || pickedElectiveTitle.includes(q);
+            const inGenEdCatalog = course.isGenEdSlot && allGenEdCatalogText.includes(q);
+            const inElectiveCatalog = course.isElectiveSlot && allCsElectiveCatalogText.includes(q);
+
+            if (!inCode && !inTitle && !inGenEdCatalog && !inElectiveCatalog) return false;
         }
         if (filterMode === 'completed') return isCoursePassed(course.code);
         if (filterMode === 'unlocked')
@@ -240,12 +377,24 @@ export default function Cse() {
         return true;
     };
 
-    const activeCourse = focusedCode ? courseMap[focusedCode] : null;
-    const activeMissingHp = activeCourse
-        ? activeCourse.hp.filter((reqCode) => !isCoursePassed(reqCode))
+    const rawActiveCourse = focusedCode ? courseMap[focusedCode] : null;
+    const activeCourse = rawActiveCourse
+        ? {
+            ...rawActiveCourse,
+            code:
+                electiveSelections[rawActiveCourse.code]?.code ||
+                genEdSelections[rawActiveCourse.code]?.code ||
+                rawActiveCourse.code,
+            title:
+                electiveSelections[rawActiveCourse.code]?.title || rawActiveCourse.title,
+        }
+        : null;
+
+    const activeMissingHp = rawActiveCourse
+        ? rawActiveCourse.hp.filter((reqCode) => !isCoursePassed(reqCode))
         : [];
 
-    const visibleCount = SEMESTERS.reduce(
+    const visibleCount = semesters.reduce(
         (n, s) => n + s.courses.filter(matchesFilter).length,
         0
     );
@@ -253,9 +402,13 @@ export default function Cse() {
     return (
         <section className="max-w-7xl mx-auto px-4 py-8 space-y-5">
             <StatsHeader
-                department="CSE"
+                department={program}
                 combination="ENG091 + MAT092 Combination"
-                title="Computer Science & Engineering Course Sequence"
+                title={
+                    isCS
+                        ? 'Computer Science Course Sequence'
+                        : 'Computer Science & Engineering Course Sequence'
+                }
                 stats={stats}
                 onPrint={handlePrint}
             />
@@ -263,7 +416,7 @@ export default function Cse() {
             <CgpaPlanner
                 gpaCredits={stats.gpaCredits}
                 qualityPoints={stats.totalQualityPoints}
-                semesters={SEMESTERS}
+                semesters={semesters}
                 completed={completed}
             />
 
@@ -273,7 +426,9 @@ export default function Cse() {
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 hasProgress={
-                    Object.keys(completed).length > 0 || Object.keys(genEdSelections).length > 0
+                    Object.keys(completed).length > 0 ||
+                    Object.keys(genEdSelections).length > 0 ||
+                    Object.keys(electiveSelections).length > 0
                 }
                 onReset={resetProgress}
             />
@@ -281,7 +436,7 @@ export default function Cse() {
             <InspectorBar
                 activeCourse={activeCourse}
                 missingHp={activeMissingHp}
-                unlocks={activeCourse ? unlocksMap[activeCourse.code] : null}
+                unlocks={rawActiveCourse ? unlocksMap[rawActiveCourse.code] : null}
                 onClear={() => setFocusedCode(null)}
             />
 
@@ -307,17 +462,19 @@ export default function Cse() {
             )}
 
             <div className="space-y-4">
-                {SEMESTERS.map((semester) => (
+                {semesters.map((semester) => (
                     <SemesterRow
                         key={semester.id}
                         semester={semester}
                         visibleCourses={semester.courses.filter(matchesFilter)}
                         completed={completed}
                         genEdSelections={genEdSelections}
+                        electiveSelections={electiveSelections}
                         isCoursePassed={isCoursePassed}
                         getCourseLockState={getCourseLockState}
                         getRelationState={getRelationState}
                         onGenEdSelect={handleGenEdSelect}
+                        onElectiveSelect={handleElectiveSelect}
                         onHover={setFocusedCode}
                         onLeave={() => setFocusedCode(null)}
                         onToggle={toggleCourse}
