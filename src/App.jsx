@@ -20,6 +20,25 @@ const ALL_PROGRESS_KEYS = [
   'brac_courseflow_cs_current_v1',
 ]
 
+// Remedial courses that students skip when placed out of them. If the grade sheet
+// shows the course that depends on them as passed, the remedial course is
+// auto-filled so the HP chain stays unlocked (otherwise Cse.jsx prunes the dependents).
+const AUTOFILL_PREREQS = [
+  { course: 'MAT110', prereq: 'MAT092' },
+  { course: 'ENG101', prereq: 'ENG091' },
+]
+
+function withAutofilledPrereqs(completed = {}) {
+  const next = { ...completed }
+  AUTOFILL_PREREQS.forEach(({ course, prereq }) => {
+    const grade = next[course]
+    if (grade && grade !== 'F' && !next[prereq]) {
+      next[prereq] = 'A' // 0-credit course: no CGPA impact
+    }
+  })
+  return next
+}
+
 function App() {
   const [program, setProgram] = useState(() => {
     try {
@@ -68,7 +87,7 @@ function App() {
     const electiveKey = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1'
 
     try {
-      localStorage.setItem(storageKey, JSON.stringify(parsed.completed))
+      localStorage.setItem(storageKey, JSON.stringify(withAutofilledPrereqs(parsed.completed)))
       localStorage.setItem(genEdKey, JSON.stringify(parsed.genEdSelections))
       localStorage.setItem(electiveKey, JSON.stringify(parsed.electiveSelections))
       localStorage.setItem(PROGRAM_STORAGE_KEY, parsed.program)
