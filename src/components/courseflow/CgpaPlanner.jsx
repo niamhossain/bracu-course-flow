@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { GRADE_POINTS } from '../../data/cseData';
-import { getCourseMeta, getDifficultyLabel } from '../../data/courseMeta';
-import { ChevronDown, Target } from '../Icons';
+import { getCourseMeta } from '../../data/courseMeta';
+import { X } from '../Icons';
 
 const GRADE_STEPS = Object.entries(GRADE_POINTS)
     .filter(([g]) => g !== 'A+')
@@ -9,16 +9,69 @@ const GRADE_STEPS = Object.entries(GRADE_POINTS)
 
 const WHAT_IF_GRADES = Object.keys(GRADE_POINTS);
 
-const TABS = [
-    { id: 'current', label: 'Current Sem & Probable CG' },
-    { id: 'goal', label: 'Goal & What-If' },
-    { id: 'predict', label: 'Final CGPA Predictor' },
-    { id: 'retake', label: 'Retake Advisor' },
-    { id: 'schedule', label: 'Balanced Semester' },
+const TOOLS = [
+    {
+        id: 'goal',
+        label: 'Target CGPA',
+        description: 'What grades do I need to hit my goal?',
+    },
+    {
+        id: 'predict',
+        label: 'Graduation Range',
+        description: 'Best and worst final CGPA from here.',
+    },
+    {
+        id: 'retake',
+        label: 'Retake Impact',
+        description: 'Which retakes boost my CGPA the most?',
+    },
+    {
+        id: 'schedule',
+        label: 'Next Semester Course Mix',
+        description: 'Balanced course combos for next semester.',
+    },
 ];
 
 const RS_CORE_CODES = new Set(['BNG103', 'DEV/EMB101', 'HUM103']);
 const RS_ALL_CODES = new Set(['BNG103', 'DEV/EMB101', 'HUM103', 'ENG102']);
+
+function ToolIcon({ id }) {
+    if (id === 'goal') {
+        return (
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <circle cx="12" cy="12" r="6" />
+                <circle cx="12" cy="12" r="2" />
+            </svg>
+        );
+    }
+    if (id === 'predict') {
+        return (
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                <polyline points="16 7 22 7 22 13" />
+            </svg>
+        );
+    }
+    if (id === 'retake') {
+        return (
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+            </svg>
+        );
+    }
+    return (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect width="7" height="7" x="3" y="3" rx="1" />
+            <rect width="7" height="7" x="14" y="3" rx="1" />
+            <rect width="7" height="7" x="14" y="14" rx="1" />
+            <rect width="7" height="7" x="3" y="14" rx="1" />
+        </svg>
+    );
+}
 
 function buildCombinations(items, size, isValidCombo, maxCombos = 320) {
     if (!Array.isArray(items) || size <= 0 || items.length < size) return [];
@@ -43,12 +96,8 @@ function buildCombinations(items, size, isValidCombo, maxCombos = 320) {
 }
 
 function getSlotBucketKey(course) {
-    if (course.isGenEdSlot) {
-        return 'SLOT_GENED';
-    }
-    if (course.isElectiveSlot) {
-        return 'SLOT_ELECTIVE';
-    }
+    if (course.isGenEdSlot) return 'SLOT_GENED';
+    if (course.isElectiveSlot) return 'SLOT_ELECTIVE';
     return course.displayCode;
 }
 
@@ -82,6 +131,28 @@ function solveTwoGradeMix(courses, baseQualityPts, totalCreditsAfter, targetCgpa
     return null;
 }
 
+function getDifficultyColor(difficulty) {
+    if (difficulty <= 2) return 'var(--success)';
+    if (difficulty >= 4) return 'var(--danger)';
+    return 'var(--warning)';
+}
+
+function getDifficultyText(difficulty) {
+    if (difficulty <= 2) return 'Easy';
+    if (difficulty >= 4) return 'Hard';
+    return 'Moderate';
+}
+
+function getGradePillClass(grade) {
+    if (grade === 'A+' || grade === 'A' || grade === 'A-') {
+        return 'cf-pill-grade-a';
+    }
+    if (grade === 'B+' || grade === 'B' || grade === 'B-') {
+        return 'cf-pill-grade-b';
+    }
+    return 'cf-pill-grade-low';
+}
+
 export default function CgpaPlanner({
     gpaCredits = 0,
     qualityPoints = 0,
@@ -103,13 +174,14 @@ export default function CgpaPlanner({
     const safeGpaCredits = Number.isFinite(Number(gpaCredits)) ? Number(gpaCredits) : 0;
     const safeQualityPoints = Number.isFinite(Number(qualityPoints)) ? Number(qualityPoints) : 0;
 
-    const [activeTab, setActiveTab] = useState('current');
+    const [activeTool, setActiveTool] = useState('goal');
     const [target, setTarget] = useState('3.50');
     const [semChoice, setSemChoice] = useState('all');
     const [whatIfGrade, setWhatIfGrade] = useState('A-');
     const [mixCounts, setMixCounts] = useState({ A: 4, 'A-': 4, 'B+': 2, B: 0 });
     const [retakeTargetGrade, setRetakeTargetGrade] = useState('A');
     const [desiredCoursesCount, setDesiredCoursesCount] = useState(4);
+    const [courseSearch, setCourseSearch] = useState('');
     const [courseToAdd, setCourseToAdd] = useState('');
 
     const earnedCreditsTotal = useMemo(() => {
@@ -118,9 +190,7 @@ export default function CgpaPlanner({
             (sem.courses || []).forEach((c) => {
                 const g = safeCompleted[c.code];
                 const cr = Number(c.credits) || 0;
-                if (g && g !== 'F' && cr > 0) {
-                    earned += cr;
-                }
+                if (g && g !== 'F' && cr > 0) earned += cr;
             });
         });
         return earned;
@@ -189,8 +259,7 @@ export default function CgpaPlanner({
 
         return safeSemesters.flatMap((sem) =>
             (sem.courses || []).map((c) => {
-                const pickedCode =
-                    safeElective[c.code]?.code || safeGenEd[c.code]?.code || '';
+                const pickedCode = safeElective[c.code]?.code || safeGenEd[c.code]?.code || '';
                 const isUnpickedSlot = Boolean((c.isGenEdSlot || c.isElectiveSlot) && !pickedCode);
                 const displayCode = pickedCode
                     ? pickedCode
@@ -204,8 +273,8 @@ export default function CgpaPlanner({
                     safeGenEd[c.code]?.title ||
                     (isUnpickedSlot
                         ? c.isGenEdSlot
-                            ? '1 GenEd Course'
-                            : '1 Elective Course'
+                            ? 'GenEd Course'
+                            : 'Elective Course'
                         : c.title || c.code);
 
                 const rawMeta = getCourseMeta(c, pickedCode);
@@ -250,62 +319,19 @@ export default function CgpaPlanner({
         );
     }, [safeSemesters, safeCompleted, safeCurrent, safeGenEd, safeElective]);
 
-    const preThesisAdvice = useMemo(() => {
-        if (earnedCreditsTotal < 75) return null;
-
-        const pre1 = enrichedCourses.find((c) => c.code === 'PRE-THESIS-1');
-        const pre2 = enrichedCourses.find((c) => c.code === 'PRE-THESIS-2');
-
-        if (pre1 && !pre1.passed) {
-            return {
-                code: 'PRE-THESIS-1',
-                message: `You have earned ${earnedCreditsTotal} credits (75+ threshold reached). Register for PRE-THESIS-1 alongside your suggested courses.`,
-            };
-        }
-        if (pre1?.passed && pre2 && !pre2.passed && !pre2.locked) {
-            return {
-                code: 'PRE-THESIS-2',
-                message: `PRE-THESIS-1 is done and you have ${earnedCreditsTotal} earned credits. Take PRE-THESIS-2 alongside your suggested courses.`,
-            };
-        }
-        return null;
-    }, [earnedCreditsTotal, enrichedCourses]);
-
-    const rsStatus = useMemo(() => {
-        const rsCoreCourses = enrichedCourses.filter((c) => RS_CORE_CODES.has(c.code));
-        const rsDone =
-            rsCoreCourses.length > 0 && rsCoreCourses.every((c) => c.passed || c.isCurrent);
-
-        if (rsDone) return { isUpcoming: false };
-
-        const eng101 = enrichedCourses.find((c) => c.code === 'ENG101');
-        const eng102 = enrichedCourses.find((c) => c.code === 'ENG102');
-        const eng101ReadyOrDone = Boolean(eng101?.passed || eng101?.isCurrent);
-        const eng102Done = Boolean(eng102?.passed || eng102?.isCurrent);
-
-        const isNextLikely = earnedCreditsTotal >= 15;
-
-        const rsCourseList = [
-            'BNG103',
-            'DEV/EMB101',
-            'HUM103',
-            eng101ReadyOrDone && !eng102Done ? 'ENG102' : 'BU201 (GenEd)',
-        ];
-
-        return {
-            isUpcoming: true,
-            isNextLikely,
-            eng101ReadyOrDone,
-            eng102Done,
-            rsCourseList,
-        };
-    }, [enrichedCourses, earnedCreditsTotal]);
-
     const currentSemStats = useMemo(() => {
         const activeList = enrichedCourses.filter((c) => c.isCurrent);
-        const eligibleToAdd = enrichedCourses.filter(
+        const eligibleAll = enrichedCourses.filter(
             (c) => !c.isCurrent && !c.grade && !c.locked && !c.isMilestone && !c.needsSlotPick
         );
+        const q = courseSearch.trim().toLowerCase();
+        const eligibleFiltered = q
+            ? eligibleAll.filter(
+                (c) =>
+                    c.displayCode.toLowerCase().includes(q) ||
+                    c.displayTitle.toLowerCase().includes(q)
+            )
+            : eligibleAll;
 
         let curCredits = 0;
         let curQualityPts = 0;
@@ -326,16 +352,61 @@ export default function CgpaPlanner({
 
         return {
             activeList,
-            eligibleToAdd,
+            eligibleAll,
+            eligibleFiltered,
             curCredits,
-            curQualityPts,
             curLabs,
             semGpa,
-            postGpaCredits,
-            postQualityPts,
             probableCgpa,
         };
-    }, [enrichedCourses, safeGpaCredits, safeQualityPoints]);
+    }, [enrichedCourses, courseSearch, safeGpaCredits, safeQualityPoints]);
+
+    const current = safeGpaCredits > 0 ? safeQualityPoints / safeGpaCredits : 0;
+    const probableDelta = currentSemStats.probableCgpa - current;
+
+    const takeaway = useMemo(() => {
+        if (currentSemStats.activeList.length === 0) {
+            return 'Add courses for this semester to see your projected semester GPA and CGPA.';
+        }
+        return `${currentSemStats.curCredits} credits planned · ${currentSemStats.activeList.length} course${currentSemStats.activeList.length === 1 ? '' : 's'
+            }`;
+    }, [currentSemStats.activeList.length, currentSemStats.curCredits]);
+
+    const preThesisAdvice = useMemo(() => {
+        if (earnedCreditsTotal < 75) return null;
+        const pre1 = enrichedCourses.find((c) => c.code === 'PRE-THESIS-1');
+        const pre2 = enrichedCourses.find((c) => c.code === 'PRE-THESIS-2');
+        if (pre1 && !pre1.passed) {
+            return {
+                code: 'PRE-THESIS-1',
+                message: `75+ credits earned (${earnedCreditsTotal} cr): PRE-THESIS-1 is eligible.`,
+            };
+        }
+        if (pre1?.passed && pre2 && !pre2.passed && !pre2.locked) {
+            return {
+                code: 'PRE-THESIS-2',
+                message: `PRE-THESIS-1 completed (${earnedCreditsTotal} cr): PRE-THESIS-2 is eligible.`,
+            };
+        }
+        return null;
+    }, [earnedCreditsTotal, enrichedCourses]);
+
+    const rsStatus = useMemo(() => {
+        const rsCoreCourses = enrichedCourses.filter((c) => RS_CORE_CODES.has(c.code));
+        const rsDone =
+            rsCoreCourses.length > 0 && rsCoreCourses.every((c) => c.passed || c.isCurrent);
+        if (rsDone) return { isUpcoming: false };
+
+        const eng101 = enrichedCourses.find((c) => c.code === 'ENG101');
+        const eng102 = enrichedCourses.find((c) => c.code === 'ENG102');
+        return {
+            isUpcoming: true,
+            isNextLikely: earnedCreditsTotal >= 15,
+            eng101ReadyOrDone: Boolean(eng101?.passed || eng101?.isCurrent),
+            eng102Done: Boolean(eng102?.passed || eng102?.isCurrent),
+            rsCourseList: ['BNG103', 'DEV/EMB101', 'HUM103', 'ENG102 / BU201'],
+        };
+    }, [enrichedCourses, earnedCreditsTotal]);
 
     const { perSemester, remaining, remainingCourses } = useMemo(() => {
         const rows = safeSemesters
@@ -356,57 +427,39 @@ export default function CgpaPlanner({
         };
     }, [safeSemesters, safeCompleted, enrichedCourses]);
 
-    const current = safeGpaCredits > 0 ? safeQualityPoints / safeGpaCredits : 0;
     const totalAfter = safeGpaCredits + remaining;
-
     const targetNum = parseFloat(target);
     const targetValid = !Number.isNaN(targetNum) && targetNum >= 0 && targetNum <= 4;
 
     const goalBreakdown = useMemo(() => {
         if (remaining === 0 || remainingCourses.length === 0) {
-            return {
-                status: 'done',
-                message: 'You have no ungraded credit courses left, so your CGPA is final.',
-            };
+            return { status: 'done', message: 'No remaining ungraded credits.' };
         }
         if (!targetValid) {
-            return {
-                status: 'invalid',
-                message: 'Enter a target CGPA between 0.00 and 4.00.',
-            };
+            return { status: 'invalid', message: 'Enter a target CGPA between 0.00 and 4.00.' };
         }
-
         const requiredAvg = (targetNum * totalAfter - safeQualityPoints) / remaining;
         if (requiredAvg > 4 + 1e-9) {
             return {
                 status: 'unreachable',
-                requiredAvg,
-                message: `Not reachable — even getting A (4.0) in all ${remainingCourses.length} remaining courses gives ${((safeQualityPoints + 4 * remaining) / totalAfter).toFixed(2)}.`,
+                message: `Max possible CGPA is ${((safeQualityPoints + 4 * remaining) / totalAfter).toFixed(2)}.`,
             };
         }
         if (requiredAvg <= 0) {
             return {
                 status: 'secured',
-                requiredAvg: 0,
-                message: `Already secured! Even passing all ${remainingCourses.length} remaining courses with D (1.0) keeps you above ${targetNum.toFixed(2)}.`,
+                message: `Target ${targetNum.toFixed(2)} is already secured.`,
             };
         }
-
         const neededLetter = (GRADE_STEPS.find(([, pts]) => pts >= requiredAvg - 1e-9) || ['A'])[0];
-
         const candidatePairs = [
             ['A', 'A-'],
             ['A', 'B+'],
-            ['A', 'B'],
             ['A-', 'B+'],
             ['A-', 'B'],
-            ['B+', 'B'],
-            ['B', 'C+'],
         ];
-
         const mixes = [];
-        const seenSignatures = new Set();
-
+        const seen = new Set();
         candidatePairs.forEach(([hi, lo]) => {
             const solved = solveTwoGradeMix(
                 remainingCourses,
@@ -417,36 +470,18 @@ export default function CgpaPlanner({
                 lo
             );
             if (!solved) return;
-            const sig = `${solved.highGrade}:${solved.highCount}|${solved.lowGrade}:${solved.lowCount}`;
-            if (seenSignatures.has(sig)) return;
-            seenSignatures.add(sig);
+            const key = `${solved.highGrade}:${solved.highCount}|${solved.lowGrade}:${solved.lowCount}`;
+            if (seen.has(key)) return;
+            seen.add(key);
             mixes.push(solved);
         });
-
-        const straightBenchmarks = ['A', 'A-', 'B+', 'B', 'C+'].map((g) => {
-            const pts = GRADE_POINTS[g];
-            const finalCg = (safeQualityPoints + pts * remaining) / totalAfter;
-            return {
-                grade: g,
-                pts,
-                finalCg,
-                hitsTarget: finalCg + 1e-9 >= targetNum,
-                diff: finalCg - targetNum,
-            };
-        });
-
         return {
             status: 'active',
             requiredAvg,
             neededLetter,
-            totalCoursesLeft: remainingCourses.length,
-            mixes: mixes.slice(0, 4),
-            straightBenchmarks,
+            mixes: mixes.slice(0, 3),
         };
     }, [remaining, remainingCourses, targetValid, targetNum, totalAfter, safeQualityPoints]);
-
-    const maxCgpa = totalAfter > 0 ? (safeQualityPoints + 4 * remaining) / totalAfter : 0;
-    const minCgpa = totalAfter > 0 ? safeQualityPoints / totalAfter : 0;
 
     const whatIfCredits =
         semChoice === 'all'
@@ -462,15 +497,17 @@ export default function CgpaPlanner({
     const customMixResult = useMemo(() => {
         const totalRem = remainingCourses.length;
         if (totalRem === 0) return null;
-
         const sortedDesc = [...remainingCourses].sort((a, b) => b.credits - a.credits);
         const countA = Math.max(0, Math.min(totalRem, Number(mixCounts.A) || 0));
-        const remAfterA = Math.max(0, totalRem - countA);
-        const countAMinus = Math.max(0, Math.min(remAfterA, Number(mixCounts['A-']) || 0));
-        const remAfterAMinus = Math.max(0, remAfterA - countAMinus);
-        const countBPlus = Math.max(0, Math.min(remAfterAMinus, Number(mixCounts['B+']) || 0));
-        const remAfterBPlus = Math.max(0, remAfterAMinus - countBPlus);
-        const countB = Math.max(0, Math.min(remAfterBPlus, Number(mixCounts.B) || 0));
+        const countAMinus = Math.max(0, Math.min(totalRem - countA, Number(mixCounts['A-']) || 0));
+        const countBPlus = Math.max(
+            0,
+            Math.min(totalRem - countA - countAMinus, Number(mixCounts['B+']) || 0)
+        );
+        const countB = Math.max(
+            0,
+            Math.min(totalRem - countA - countAMinus - countBPlus, Number(mixCounts.B) || 0)
+        );
         const countRest = Math.max(0, totalRem - (countA + countAMinus + countBPlus + countB));
 
         let addedPts = 0;
@@ -480,14 +517,12 @@ export default function CgpaPlanner({
                 addedPts += sortedDesc[idx].credits * pts;
             }
         };
-
         assignCount(countA, 4.0);
         assignCount(countAMinus, 3.7);
         assignCount(countBPlus, 3.3);
         assignCount(countB, 3.0);
         assignCount(countRest, 2.7);
 
-        const finalCgpa = totalAfter > 0 ? (safeQualityPoints + addedPts) / totalAfter : 0;
         return {
             totalRem,
             countA,
@@ -495,27 +530,17 @@ export default function CgpaPlanner({
             countBPlus,
             countB,
             countRest,
-            finalCgpa,
-            delta: finalCgpa - current,
+            finalCgpa: totalAfter > 0 ? (safeQualityPoints + addedPts) / totalAfter : 0,
         };
-    }, [remainingCourses, mixCounts, totalAfter, safeQualityPoints, current]);
+    }, [remainingCourses, mixCounts, totalAfter, safeQualityPoints]);
 
     const difficultyPrediction = useMemo(() => {
         if (remainingCourses.length === 0 || totalAfter <= 0) {
-            return {
-                expected: current,
-                low: current,
-                high: current,
-                hardRemaining: 0,
-                easyRemaining: 0,
-                baseline: current || 3.3,
-            };
+            return { expected: current, low: current, high: current };
         }
-
         const graded = enrichedCourses.filter(
             (c) => c.credits > 0 && c.grade && GRADE_POINTS[c.grade] !== undefined
         );
-
         let baseline = 3.35;
         if (graded.length > 0) {
             let normSum = 0;
@@ -529,48 +554,34 @@ export default function CgpaPlanner({
             if (weightSum > 0) baseline = normSum / weightSum;
         }
 
-        let predQualityPoints = safeQualityPoints;
-        let lowQualityPoints = safeQualityPoints;
-        let highQualityPoints = safeQualityPoints;
-        let hardRemaining = 0;
-        let easyRemaining = 0;
+        let predPts = safeQualityPoints;
+        let lowPtsTotal = safeQualityPoints;
+        let highPtsTotal = safeQualityPoints;
 
         remainingCourses.forEach((c) => {
             if (c.isCurrent && GRADE_POINTS[c.probableGrade] !== undefined) {
                 const pts = GRADE_POINTS[c.probableGrade];
-                predQualityPoints += pts * c.credits;
-                lowQualityPoints += pts * c.credits;
-                highQualityPoints += pts * c.credits;
+                predPts += pts * c.credits;
+                lowPtsTotal += pts * c.credits;
+                highPtsTotal += pts * c.credits;
                 return;
             }
-
-            if (c.difficulty >= 4) hardRemaining += 1;
-            if (c.difficulty <= 2) easyRemaining += 1;
-
-            const diffPenalty = (c.difficulty - 3) * 0.16;
-            const estPts = Math.min(4.0, Math.max(1.0, baseline - diffPenalty));
-            const lowPts = Math.min(4.0, Math.max(0.7, estPts - 0.3));
-            const highPts = Math.min(4.0, Math.max(0.7, estPts + 0.25));
-
-            predQualityPoints += estPts * c.credits;
-            lowQualityPoints += lowPts * c.credits;
-            highQualityPoints += highPts * c.credits;
+            const estPts = Math.min(4.0, Math.max(1.0, baseline - (c.difficulty - 3) * 0.16));
+            predPts += estPts * c.credits;
+            lowPtsTotal += Math.min(4.0, Math.max(0.7, estPts - 0.3)) * c.credits;
+            highPtsTotal += Math.min(4.0, Math.max(0.7, estPts + 0.25)) * c.credits;
         });
 
         return {
-            expected: predQualityPoints / totalAfter,
-            low: lowQualityPoints / totalAfter,
-            high: highQualityPoints / totalAfter,
-            hardRemaining,
-            easyRemaining,
-            baseline,
+            expected: predPts / totalAfter,
+            low: lowPtsTotal / totalAfter,
+            high: highPtsTotal / totalAfter,
         };
     }, [enrichedCourses, remainingCourses, safeQualityPoints, totalAfter, current]);
 
     const retakeCandidates = useMemo(() => {
         if (safeGpaCredits === 0) return [];
         const targetPts = GRADE_POINTS[retakeTargetGrade] ?? 4.0;
-
         return enrichedCourses
             .filter((c) => c.credits > 0 && c.grade && GRADE_POINTS[c.grade] !== undefined)
             .map((c) => {
@@ -578,23 +589,10 @@ export default function CgpaPlanner({
                 const gainPts = Math.max(0, targetPts - oldPts) * c.credits;
                 const newGpaCredits = c.grade === 'F' ? safeGpaCredits + c.credits : safeGpaCredits;
                 const newCgpa = (safeQualityPoints + gainPts) / newGpaCredits;
-                const bump = newCgpa - current;
-
-                let verdict = { label: 'Low Impact', tone: 'badge-ghost' };
-                if (c.grade === 'F') {
-                    verdict = { label: 'Required (Failed)', tone: 'badge-error' };
-                } else if (bump >= 0.04) {
-                    verdict = { label: 'High Bump', tone: 'badge-success' };
-                } else if (bump >= 0.02) {
-                    verdict = { label: 'Moderate Bump', tone: 'badge-warning' };
-                }
-
                 return {
                     ...c,
-                    oldPts,
                     newCgpa,
-                    bump,
-                    verdict,
+                    bump: newCgpa - current,
                 };
             })
             .filter((item) => item.bump > 0.0005)
@@ -640,25 +638,11 @@ export default function CgpaPlanner({
         });
 
         const effectiveSize = Math.min(desiredCoursesCount, dedupedPool.length);
-        const partialNote =
-            dedupedPool.length > 0 && dedupedPool.length < desiredCoursesCount
-                ? `Only ${dedupedPool.length} non-RS unlocked course${dedupedPool.length === 1 ? '' : 's'} available right now — showing ${effectiveSize}-course combination${effectiveSize === 1 ? '' : 's'}.`
-                : '';
+        if (effectiveSize === 0) return [];
 
-        if (effectiveSize === 0) {
-            return {
-                combinations: [],
-                effectiveSize: 0,
-                partialNote: '',
-                hasGenEdBufferSaved: false,
-            };
-        }
-
-        const isSingleGenEdAndSingleElective = (courses) => {
-            const genEdCount = courses.filter((c) => c.isGenEdItem).length;
-            const electiveCount = courses.filter((c) => c.isElectiveItem).length;
-            return genEdCount <= 1 && electiveCount <= 1;
-        };
+        const isSingleGenEdAndSingleElective = (courses) =>
+            courses.filter((c) => c.isGenEdItem).length <= 1 &&
+            courses.filter((c) => c.isElectiveItem).length <= 1;
 
         const candidatePool = dedupedPool.slice(0, 16);
         let rawCombos = buildCombinations(
@@ -667,7 +651,6 @@ export default function CgpaPlanner({
             isSingleGenEdAndSingleElective,
             320
         );
-
         if (rawCombos.length === 0) {
             rawCombos = buildCombinations(candidatePool, effectiveSize, null, 200);
         }
@@ -676,956 +659,653 @@ export default function CgpaPlanner({
             const totalCredits = courses.reduce((sum, c) => sum + c.credits, 0);
             const labCount = courses.filter((c) => c.hasLab).length;
             const hardCount = courses.filter((c) => c.difficulty >= 4).length;
-            const veryHardCount = courses.filter((c) => c.difficulty >= 5).length;
-            const easyCount = courses.filter((c) => c.difficulty <= 2).length;
-            const genEdCount = courses.filter((c) => c.isGenEdItem).length;
-            const electiveCount = courses.filter((c) => c.isElectiveItem).length;
             const chainScore = courses.reduce((sum, c) => sum + c.chainScore, 0);
-            const totalDownstream = courses.reduce((sum, c) => sum + c.totalChainCount, 0);
             const avgDifficulty =
                 courses.reduce((sum, c) => sum + c.difficulty, 0) / courses.length;
-            const retakeCount = courses.filter((c) => c.isRetake).length;
-            const hasEng101 = courses.some((c) => c.code === 'ENG101');
-
-            const multiGenEdPenalty = genEdCount > 1 ? (genEdCount - 1) * 80 : 0;
-            const multiElectivePenalty = electiveCount > 1 ? (electiveCount - 1) * 80 : 0;
-
-            let labPenalty = 0;
-            if (labCount > 3) labPenalty = (labCount - 3) * 30;
-            else if (labCount === 3) labPenalty = 6;
-
-            let difficultyPenalty = 0;
-            if (veryHardCount >= 2) difficultyPenalty += (veryHardCount - 1) * 18;
-            if (hardCount >= 3) difficultyPenalty += (hardCount - 2) * 22;
-            if (hardCount === 3 && labCount >= 3) difficultyPenalty += 14;
-            if (easyCount === courses.length && courses.length >= 4) difficultyPenalty += 10;
-
-            const eng101Bonus =
-                rsStatus.isUpcoming && !rsStatus.eng101ReadyOrDone && hasEng101 ? 22 : 0;
-
-            const earlySemBonus =
-                courses.reduce((sum, c) => sum + Math.max(0, 14 - c.semesterId), 0) * 0.35;
 
             const balanceScore =
                 100 +
-                chainScore * 5.5 +
-                retakeCount * 10 +
-                eng101Bonus +
-                earlySemBonus -
-                multiGenEdPenalty -
-                multiElectivePenalty -
-                labPenalty -
-                difficultyPenalty -
+                chainScore * 5.5 -
+                Math.max(0, labCount - 2) * 16 -
+                Math.max(0, hardCount - 1) * 14 -
                 Math.abs(avgDifficulty - 2.95) * 6;
-
-            const recommendedScore =
-                balanceScore +
-                chainScore * 2.5 -
-                Math.max(0, labCount - 2) * 14 -
-                Math.max(0, hardCount - 1) * 10;
-
-            let labBadge = 'Theory-Only';
-            if (labCount === 1) labBadge = '1 Lab';
-            else if (labCount === 2) labBadge = '2 Labs (Ideal)';
-            else if (labCount === 3) labBadge = '3 Labs (Doable)';
-            else if (labCount > 3) labBadge = `${labCount} Labs (Heavy)`;
-
-            const signature = courses
-                .map((c) => getSlotBucketKey(c))
-                .sort()
-                .join('|');
 
             return {
                 id: courses.map((c) => c.code).join('+'),
-                signature,
                 courses,
                 totalCredits,
                 labCount,
-                labBadge,
-                hardCount,
-                genEdCount,
-                electiveCount,
                 chainScore,
-                totalDownstream,
                 avgDifficulty,
                 balanceScore,
-                recommendedScore,
             };
         });
 
-        const byBalance = [...scored].sort((a, b) => b.balanceScore - a.balanceScore);
-        const byUnlock = [...scored].sort(
-            (a, b) => b.chainScore - a.chainScore || b.balanceScore - a.balanceScore
-        );
-        const byLighter = [...scored].sort((a, b) => {
-            const aMulti = a.genEdCount > 1 || a.electiveCount > 1 ? 1 : 0;
-            const bMulti = b.genEdCount > 1 || b.electiveCount > 1 ? 1 : 0;
-            if (aMulti !== bMulti) return aMulti - bMulti;
-            if (Math.abs(a.avgDifficulty - b.avgDifficulty) > 0.05) {
-                return a.avgDifficulty - b.avgDifficulty;
-            }
-            return a.labCount - b.labCount;
+        const top = [...scored].sort((a, b) => b.balanceScore - a.balanceScore).slice(0, 3);
+        const maxChainId = [...top].sort((a, b) => b.chainScore - a.chainScore)[0]?.id;
+        const lightestId = [...top].sort((a, b) => a.avgDifficulty - b.avgDifficulty)[0]?.id;
+
+        return top.map((combo, idx) => {
+            let optionTitle = 'Balanced option';
+            if (idx === 0) optionTitle = 'Best balance';
+            else if (combo.id === maxChainId) optionTitle = 'Unlocks most courses';
+            else if (combo.id === lightestId) optionTitle = 'Lighter load';
+            return {
+                ...combo,
+                optionTitle,
+                isRecommended: idx === 0,
+            };
         });
-        const byRecommended = [...scored].sort((a, b) => b.recommendedScore - a.recommendedScore);
-
-        const picked = [];
-        const usedSignatures = new Set();
-
-        const overlapRatio = (a, b) => {
-            const setA = new Set(a.courses.map((c) => getSlotBucketKey(c)));
-            const setB = new Set(b.courses.map((c) => getSlotBucketKey(c)));
-            let shared = 0;
-            setA.forEach((k) => {
-                if (setB.has(k)) shared += 1;
-            });
-            return shared / Math.max(1, Math.min(setA.size, setB.size));
-        };
-
-        const tryAdd = (list, tag, reason, allowHighOverlap = false) => {
-            if (picked.length >= 4) return;
-            const candidate = list.find((item) => {
-                if (usedSignatures.has(item.signature)) return false;
-                if (allowHighOverlap) return true;
-                return picked.every((existing) => overlapRatio(existing, item) < 0.75);
-            });
-            if (!candidate) return;
-            usedSignatures.add(candidate.signature);
-            picked.push({ ...candidate, tag, reason });
-        };
-
-        tryAdd(
-            byBalance,
-            'Best Overall Balance',
-            'Balances course difficulty, lab count, and GenEd pacing so later semesters stay manageable.',
-            true
-        );
-
-        tryAdd(
-            byUnlock,
-            'Unlocks More Courses',
-            'Prioritizes courses that open multi-step prerequisite chains so you do not get blocked later.',
-            false
-        );
-
-        tryAdd(
-            byLighter,
-            'Lighter Combination',
-            'Uses lower-difficulty courses and keeps GenEd slots saved for tougher semesters ahead.',
-            false
-        );
-
-        tryAdd(
-            byRecommended,
-            'Recommended Next',
-            'Recommended pacing mix that advances prerequisite chains while keeping labs and difficulty comfortable.',
-            false
-        );
-
-        if (picked.length < 4) {
-            tryAdd(
-                byUnlock,
-                'Unlocks More Courses',
-                'Prioritizes courses that open multi-step prerequisite chains so you do not get blocked later.',
-                true
-            );
-            tryAdd(
-                byLighter,
-                'Lighter Combination',
-                'Uses lower-difficulty courses and keeps GenEd slots saved for tougher semesters ahead.',
-                true
-            );
-            tryAdd(
-                byRecommended,
-                'Recommended Next',
-                'Recommended pacing mix that advances prerequisite chains while keeping labs and difficulty comfortable.',
-                true
-            );
-        }
-
-        const hasGenEdBufferSaved = enrichedCourses.some(
-            (c) => c.isGenEdItem && !c.passed && !c.isCurrent
-        );
-
-        return {
-            combinations: picked,
-            effectiveSize,
-            partialNote,
-            hasGenEdBufferSaved,
-        };
     }, [enrichedCourses, desiredCoursesCount, rsStatus, program, earnedCreditsTotal]);
 
-    const probableDelta = currentSemStats.probableCgpa - current;
+    const teasers = useMemo(() => {
+        const list = {};
+        if (goalBreakdown.status === 'active') {
+            list.goal = `Need ~${goalBreakdown.requiredAvg.toFixed(2)} avg (${goalBreakdown.neededLetter})`;
+        } else if (goalBreakdown.status === 'secured') {
+            list.goal = `Goal ${targetNum.toFixed(2)} secured`;
+        }
+
+        if (remainingCourses.length > 0 && totalAfter > 0) {
+            list.predict = `Range: ${difficultyPrediction.low.toFixed(2)} – ${difficultyPrediction.high.toFixed(2)}`;
+        }
+
+        if (retakeCandidates.length > 0) {
+            const topRetake = retakeCandidates[0];
+            list.retake = `Best retake: ${topRetake.displayCode} +${topRetake.bump.toFixed(2)}`;
+        }
+
+        if (balancedSuggestions.length > 0) {
+            const bestCombo = balancedSuggestions[0];
+            list.schedule = `Top mix: ${bestCombo.totalCredits} cr · ${bestCombo.labCount} lab${bestCombo.labCount === 1 ? '' : 's'}`;
+        }
+        return list;
+    }, [
+        goalBreakdown,
+        targetNum,
+        remainingCourses.length,
+        totalAfter,
+        difficultyPrediction,
+        retakeCandidates,
+        balancedSuggestions,
+    ]);
 
     return (
-        <details className="group bg-base-100/70 border border-base-300 rounded-2xl shadow-xs print:hidden fade-up">
-            <summary className="flex items-center justify-between gap-3 px-5 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-3">
-                    <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-primary/15 text-primary">
-                        <Target className="w-5 h-5" />
-                    </span>
-                    <span>
-                        <span className="block font-bold leading-tight">
-                            Smart CGPA &amp; Semester Planner
-                            {currentSemStats.activeList.length > 0 && (
-                                <span className="ml-2 badge badge-xs badge-info badge-soft font-mono">
-                                    {currentSemStats.activeList.length} Current · Probable CG {currentSemStats.probableCgpa.toFixed(2)}
-                                </span>
-                            )}
-                        </span>
-                        <span className="block text-xs text-base-content/60">
-                            Current semester probable CGPA, target solver, grade-risk predictor, retake analyzer &amp; multi-combo semester planner.
-                        </span>
-                    </span>
-                </span>
-                <ChevronDown className="w-5 h-5 text-base-content/60 transition-transform group-open:rotate-180" />
-            </summary>
-
-            <div className="px-5 pb-5 space-y-4">
-                <div className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-base-200 border border-base-300">
-                    {TABS.map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm transition-all cursor-pointer ${activeTab === tab.id
-                                ? 'bg-base-100 text-base-content font-semibold shadow-xs'
-                                : 'text-base-content/65 hover:text-base-content'
-                                }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
+        <section
+            aria-label="Plan this semester"
+            className="print:hidden cf-card p-6 space-y-6"
+        >
+            <div className="flex flex-col gap-4">
+                <div>
+                    <h2 className="text-[20px] font-semibold tracking-[-0.02em]">Plan this semester</h2>
+                    <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {takeaway}
+                    </p>
                 </div>
 
-                {activeTab === 'current' && (
-                    <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <h3 className="text-sm font-semibold">Current Semester Courses &amp; Probable CGPA</h3>
-                                <p className="text-xs text-base-content/65">
-                                    Click <span className="font-mono font-semibold">+ Current</span> on any unlocked course card or add below to simulate this semester&apos;s result.
-                                </p>
-                            </div>
+                {onToggleCurrent && currentSemStats.eligibleAll.length > 0 && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                            type="search"
+                            value={courseSearch}
+                            onChange={(e) => {
+                                setCourseSearch(e.target.value);
+                                setCourseToAdd('');
+                            }}
+                            placeholder="Filter courses..."
+                            aria-label="Filter available courses for current semester"
+                            className="input input-sm min-h-11 sm:w-40 text-sm"
+                            style={{ backgroundColor: 'var(--surface-2)', borderColor: 'var(--border)' }}
+                        />
+                        <select
+                            value={courseToAdd}
+                            onChange={(e) => setCourseToAdd(e.target.value)}
+                            aria-label="Select course to add"
+                            className="select select-sm min-h-11 flex-1 text-sm"
+                            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                        >
+                            <option value="">Choose course to add</option>
+                            {currentSemStats.eligibleFiltered.map((c) => (
+                                <option key={c.code} value={c.code}>
+                                    {c.displayCode} — {c.displayTitle} ({c.credits} cr)
+                                </option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            disabled={!courseToAdd}
+                            onClick={() => {
+                                const found = currentSemStats.eligibleFiltered.find(
+                                    (c) => c.code === courseToAdd
+                                );
+                                if (found) {
+                                    onToggleCurrent(found);
+                                    setCourseToAdd('');
+                                }
+                            }}
+                            className="min-h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-40"
+                            style={{
+                                backgroundColor: 'var(--accent)',
+                                color: 'var(--accent-contrast)',
+                            }}
+                        >
+                            Add
+                        </button>
+                    </div>
+                )}
+            </div>
 
-                            {onToggleCurrent && currentSemStats.eligibleToAdd.length > 0 && (
-                                <div className="flex items-center gap-1.5">
-                                    <select
-                                        value={courseToAdd}
-                                        onChange={(e) => setCourseToAdd(e.target.value)}
-                                        aria-label="Add course to current semester"
-                                        className="select select-xs font-mono max-w-48"
-                                    >
-                                        <option value="">+ Add unlocked course...</option>
-                                        {currentSemStats.eligibleToAdd.map((c) => (
-                                            <option key={c.code} value={c.code}>
-                                                {c.displayCode} ({c.credits} Cr)
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <button
-                                        type="button"
-                                        disabled={!courseToAdd}
-                                        onClick={() => {
-                                            const found = currentSemStats.eligibleToAdd.find(
-                                                (c) => c.code === courseToAdd
-                                            );
-                                            if (found) {
-                                                onToggleCurrent(found);
-                                                setCourseToAdd('');
-                                            }
-                                        }}
-                                        className="btn btn-xs btn-primary"
-                                    >
-                                        Add
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-
-                        {currentSemStats.activeList.length === 0 ? (
-                            <p className="text-xs text-base-content/70 py-2">
-                                No courses selected for the current semester yet. Add courses above or click{' '}
-                                <span className="font-mono font-semibold">+ Current</span> on any ready course card.
-                            </p>
-                        ) : (
-                            <>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
-                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
-                                            Current Sem GPA
-                                        </div>
-                                        <div className="font-mono text-2xl font-bold text-info mt-0.5">
-                                            {currentSemStats.semGpa.toFixed(2)}
-                                        </div>
-                                        <div className="text-[11px] text-base-content/60">
-                                            {currentSemStats.curCredits} Cr · {currentSemStats.curLabs} Lab
-                                            {currentSemStats.curLabs === 1 ? '' : 's'}
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
-                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
-                                            Probable CGPA After Sem
-                                        </div>
-                                        <div className="font-mono text-2xl font-bold text-primary mt-0.5">
-                                            {currentSemStats.probableCgpa.toFixed(2)}{' '}
-                                            <span
-                                                className={`text-xs font-semibold ${probableDelta >= 0 ? 'text-success' : 'text-error'
-                                                    }`}
-                                            >
-                                                {probableDelta >= 0 ? '▲' : '▼'} {Math.abs(probableDelta).toFixed(2)}
-                                            </span>
-                                        </div>
-                                        <div className="text-[11px] text-base-content/60">
-                                            From {current.toFixed(2)} ({safeGpaCredits} → {currentSemStats.postGpaCredits} Cr)
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3">
-                                        <div className="text-[11px] uppercase tracking-wide text-base-content/60">
-                                            Updated Final Prediction
-                                        </div>
-                                        <div className="font-mono text-2xl font-bold mt-0.5">
-                                            {difficultyPrediction.expected.toFixed(2)}
-                                        </div>
-                                        <div className="text-[11px] text-base-content/60">
-                                            Range {difficultyPrediction.low.toFixed(2)} – {difficultyPrediction.high.toFixed(2)}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="overflow-x-auto rounded-xl border border-base-300 bg-base-100">
-                                    <table className="table table-xs w-full">
-                                        <thead className="bg-base-200">
-                                            <tr>
-                                                <th>Course</th>
-                                                <th>Difficulty</th>
-                                                <th>Credits</th>
-                                                <th>Probable Grade</th>
-                                                <th className="text-right">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {currentSemStats.activeList.map((c) => {
-                                                const diff = getDifficultyLabel(c.difficulty);
-                                                return (
-                                                    <tr key={c.code}>
-                                                        <td className="font-mono font-bold">
-                                                            {c.displayCode}
-                                                            {c.hasLab && (
-                                                                <span className="ml-1.5 badge badge-xs badge-warning badge-soft">
-                                                                    Lab
-                                                                </span>
-                                                            )}
-                                                            <span className="block font-sans font-normal text-[11px] opacity-65">
-                                                                {c.displayTitle}
-                                                            </span>
-                                                        </td>
-                                                        <td>
-                                                            <span className={`badge badge-xs badge-soft ${diff.tone}`}>
-                                                                {diff.text}
-                                                            </span>
-                                                        </td>
-                                                        <td className="font-mono">{c.credits}</td>
-                                                        <td>
-                                                            <select
-                                                                value={c.probableGrade}
-                                                                onChange={(e) =>
-                                                                    onProbableGradeChange?.(c.code, e.target.value)
-                                                                }
-                                                                aria-label={`Probable grade for ${c.displayCode}`}
-                                                                className="select select-xs font-mono font-bold w-24"
-                                                            >
-                                                                {WHAT_IF_GRADES.map((g) => (
-                                                                    <option key={g} value={g}>
-                                                                        {g} ({GRADE_POINTS[g].toFixed(1)})
-                                                                    </option>
-                                                                ))}
-                                                            </select>
-                                                        </td>
-                                                        <td className="text-right">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onToggleCurrent?.(c)}
-                                                                className="btn btn-xs btn-ghost text-error"
-                                                            >
-                                                                Remove
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                );
-                                            })}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                <div
+                    className="md:col-span-7 cf-hero-tint rounded-[16px] p-5 flex flex-col justify-between"
+                    style={{ border: '1px solid var(--border)' }}
+                >
+                    <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent)' }}>
+                        Projected CGPA
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-3 flex-wrap">
+                        <span className="text-[48px] leading-none font-bold tracking-[-0.03em] tabular-nums">
+                            {currentSemStats.probableCgpa.toFixed(2)}
+                        </span>
+                        {currentSemStats.activeList.length > 0 && (
+                            <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums"
+                                style={
+                                    probableDelta >= 0
+                                        ? {
+                                            backgroundColor: 'rgba(22, 163, 74, 0.14)',
+                                            color: 'var(--success)',
+                                        }
+                                        : {
+                                            backgroundColor: 'rgba(220, 38, 38, 0.14)',
+                                            color: 'var(--danger)',
+                                        }
+                                }
+                            >
+                                <span>{probableDelta >= 0 ? '▲' : '▼'}</span>
+                                <span>{Math.abs(probableDelta).toFixed(2)}</span>
+                            </span>
                         )}
                     </div>
-                )}
+                </div>
 
-                {activeTab === 'goal' && (
-                    <div className="grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-3.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <h3 className="text-sm font-semibold">Target CGPA Course Breakdown</h3>
-                                    <p className="text-xs text-base-content/65">
-                                        Exact course counts needed across your {remainingCourses.length} ungraded courses ({remaining} Cr).
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        max="4"
-                                        step="0.05"
-                                        value={target}
-                                        onChange={(e) => setTarget(e.target.value)}
-                                        className="input input-sm w-24 font-mono font-bold"
-                                        aria-label="Target CGPA"
-                                    />
-                                    {['3.30', '3.50', '3.70', '3.80'].map((preset) => (
-                                        <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => setTarget(preset)}
-                                            className={`btn btn-xs font-mono ${target === preset ? 'btn-primary' : 'btn-ghost'
-                                                }`}
-                                        >
-                                            {preset}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {goalBreakdown.status !== 'active' ? (
-                                <p className="text-sm text-base-content/80 bg-base-100 border border-base-300 rounded-xl p-3">
-                                    {goalBreakdown.message}
-                                </p>
-                            ) : (
-                                <>
-                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3 flex flex-wrap items-center justify-between gap-2">
-                                        <div>
-                                            <div className="text-[11px] uppercase tracking-wide text-base-content/60">
-                                                Required Average Across Remaining {remaining} Cr
-                                            </div>
-                                            <div className="font-mono text-2xl font-bold text-primary">
-                                                {goalBreakdown.requiredAvg.toFixed(2)}{' '}
-                                                <span className="text-sm font-normal text-base-content/70">
-                                                    (~{goalBreakdown.neededLetter} average)
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <div className="text-right text-xs text-base-content/65">
-                                            <div>Max Possible: <span className="font-mono font-bold text-base-content">{maxCgpa.toFixed(2)}</span></div>
-                                            <div>Min Possible: <span className="font-mono font-bold text-base-content">{minCgpa.toFixed(2)}</span></div>
-                                        </div>
-                                    </div>
-
-                                    {goalBreakdown.mixes.length > 0 && (
-                                        <div className="space-y-1.5">
-                                            <div className="text-xs font-semibold text-base-content/80">
-                                                Concrete Ways to Hit {targetNum.toFixed(2)} ({goalBreakdown.totalCoursesLeft} Courses Left):
-                                            </div>
-                                            <div className="space-y-1.5">
-                                                {goalBreakdown.mixes.map((m) => (
-                                                    <div
-                                                        key={`${m.highGrade}-${m.highCount}-${m.lowGrade}-${m.lowCount}`}
-                                                        className="rounded-lg border border-base-300 bg-base-100 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                                    >
-                                                        <div className="space-x-1.5">
-                                                            {m.highCount > 0 && (
-                                                                <span className="badge badge-sm badge-success badge-soft font-mono font-bold">
-                                                                    {m.highCount} × {m.highGrade} ({m.highPts.toFixed(1)})
-                                                                </span>
-                                                            )}
-                                                            {m.highCount > 0 && m.lowCount > 0 && (
-                                                                <span className="text-base-content/50">+</span>
-                                                            )}
-                                                            {m.lowCount > 0 && (
-                                                                <span className="badge badge-sm badge-info badge-soft font-mono font-bold">
-                                                                    {m.lowCount} × {m.lowGrade} ({m.lowPts.toFixed(1)})
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <span className="font-mono font-semibold text-primary">
-                                                            → {m.resultingCgpa.toFixed(2)} CGPA
-                                                        </span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    <div className="overflow-x-auto rounded-lg border border-base-300 bg-base-100">
-                                        <table className="table table-xs w-full">
-                                            <thead className="bg-base-200">
-                                                <tr>
-                                                    <th>If All {goalBreakdown.totalCoursesLeft} Courses Get</th>
-                                                    <th>Final CGPA</th>
-                                                    <th className="text-right">Status vs {targetNum.toFixed(2)}</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {goalBreakdown.straightBenchmarks.map((b) => (
-                                                    <tr key={b.grade}>
-                                                        <td className="font-mono font-bold">
-                                                            All {b.grade} ({b.pts.toFixed(1)})
-                                                        </td>
-                                                        <td className="font-mono font-semibold">{b.finalCg.toFixed(2)}</td>
-                                                        <td className="text-right font-mono">
-                                                            {b.hitsTarget ? (
-                                                                <span className="text-success font-semibold">
-                                                                    ✓ +{b.diff.toFixed(2)}
-                                                                </span>
-                                                            ) : (
-                                                                <span className="text-error">
-                                                                    Short {Math.abs(b.diff).toFixed(2)}
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </>
-                            )}
+                <div className="md:col-span-5 grid grid-cols-2 md:grid-cols-1 gap-4">
+                    <div
+                        className="rounded-[16px] p-4"
+                        style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                    >
+                        <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                            Current semester GPA
                         </div>
-
-                        <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-4">
-                            <div className="space-y-2.5">
-                                <h3 className="text-sm font-semibold">Quick Single-Grade Simulation</h3>
-                                <div className="flex flex-wrap items-center gap-2 text-sm">
-                                    <span className="text-xs text-base-content/70">If I get</span>
-                                    <select
-                                        value={whatIfGrade}
-                                        onChange={(e) => setWhatIfGrade(e.target.value)}
-                                        className="select select-xs w-24 font-mono font-bold"
-                                        aria-label="Hypothetical grade"
-                                    >
-                                        {WHAT_IF_GRADES.map((g) => (
-                                            <option key={g} value={g}>
-                                                {g} ({GRADE_POINTS[g].toFixed(1)})
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <span className="text-xs text-base-content/70">in</span>
-                                    <select
-                                        value={semChoice}
-                                        onChange={(e) => setSemChoice(e.target.value)}
-                                        className="select select-xs w-auto"
-                                        aria-label="Which courses"
-                                    >
-                                        <option value="all">all remaining ({remaining} Cr)</option>
-                                        {perSemester.map((r) => (
-                                            <option key={r.id} value={r.id}>
-                                                {r.label} ({r.credits} Cr)
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                {whatIfCredits > 0 ? (
-                                    <div className="rounded-xl border border-base-300 bg-base-100 p-3 flex items-center justify-between">
-                                        <div>
-                                            <div className="text-[11px] text-base-content/60">Resulting CGPA</div>
-                                            <div className="font-mono text-2xl font-bold">
-                                                {projected.toFixed(2)}{' '}
-                                                <span
-                                                    className={`text-xs font-semibold ${delta >= 0 ? 'text-success' : 'text-error'
-                                                        }`}
-                                                >
-                                                    {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(2)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <div className="text-right text-[11px] text-base-content/60">
-                                            Current: <span className="font-mono font-semibold">{current.toFixed(2)}</span>
-                                            <br />
-                                            Simulated: <span className="font-mono font-semibold">{whatIfCredits} Cr</span>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <p className="text-xs text-base-content/75">
-                                        Nothing left to grade in that selection.
-                                    </p>
-                                )}
-                            </div>
-
-                            {customMixResult && (
-                                <div className="pt-3 border-t border-base-300 space-y-2.5">
-                                    <div className="flex items-center justify-between">
-                                        <h3 className="text-sm font-semibold">
-                                            Custom Grade Mix Simulator ({customMixResult.totalRem} Courses Left)
-                                        </h3>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setMixCounts({
-                                                    A: Math.ceil(customMixResult.totalRem * 0.4),
-                                                    'A-': Math.floor(customMixResult.totalRem * 0.4),
-                                                    'B+': Math.max(
-                                                        0,
-                                                        customMixResult.totalRem -
-                                                        Math.ceil(customMixResult.totalRem * 0.4) -
-                                                        Math.floor(customMixResult.totalRem * 0.4)
-                                                    ),
-                                                    B: 0,
-                                                })
-                                            }
-                                            className="btn btn-xs btn-ghost text-primary"
-                                        >
-                                            Auto-Fill
-                                        </button>
-                                    </div>
-                                    <p className="text-xs text-base-content/65">
-                                        Set how many remaining courses you expect in each grade (any leftover courses default to B- / 2.7):
-                                    </p>
-
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                        {[
-                                            { key: 'A', label: 'A (4.0)', val: customMixResult.countA },
-                                            { key: 'A-', label: 'A- (3.7)', val: customMixResult.countAMinus },
-                                            { key: 'B+', label: 'B+ (3.3)', val: customMixResult.countBPlus },
-                                            { key: 'B', label: 'B (3.0)', val: customMixResult.countB },
-                                        ].map((item) => (
-                                            <label
-                                                key={item.key}
-                                                className="rounded-lg border border-base-300 bg-base-100 p-2 flex flex-col gap-1"
-                                            >
-                                                <span className="text-[11px] font-mono font-bold text-base-content/75">
-                                                    {item.label}
-                                                </span>
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    max={customMixResult.totalRem}
-                                                    value={item.val}
-                                                    onChange={(e) => {
-                                                        const nextVal = Math.max(
-                                                            0,
-                                                            Math.min(
-                                                                customMixResult.totalRem,
-                                                                parseInt(e.target.value || '0', 10)
-                                                            )
-                                                        );
-                                                        setMixCounts((prev) => ({
-                                                            ...prev,
-                                                            [item.key]: nextVal,
-                                                        }));
-                                                    }}
-                                                    className="input input-xs font-mono font-bold w-full"
-                                                />
-                                            </label>
-                                        ))}
-                                    </div>
-
-                                    <div className="rounded-xl border border-primary/30 bg-primary/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                                        <div className="text-xs text-base-content/80">
-                                            Mix: <strong className="font-mono">{customMixResult.countA} A</strong> ·{' '}
-                                            <strong className="font-mono">{customMixResult.countAMinus} A-</strong> ·{' '}
-                                            <strong className="font-mono">{customMixResult.countBPlus} B+</strong> ·{' '}
-                                            <strong className="font-mono">{customMixResult.countB} B</strong>
-                                            {customMixResult.countRest > 0 && (
-                                                <>
-                                                    {' '}· <strong className="font-mono">{customMixResult.countRest} B-</strong>
-                                                </>
-                                            )}
-                                        </div>
-                                        <div className="font-mono text-lg font-bold text-primary">
-                                            Final CGPA: {customMixResult.finalCgpa.toFixed(2)}{' '}
-                                            <span
-                                                className={`text-xs ${customMixResult.delta >= 0 ? 'text-success' : 'text-error'
-                                                    }`}
-                                            >
-                                                ({customMixResult.delta >= 0 ? '+' : ''}
-                                                {customMixResult.delta.toFixed(2)})
-                                            </span>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
+                        <div className="text-[32px] leading-tight font-bold tracking-[-0.02em] tabular-nums mt-1">
+                            {currentSemStats.semGpa.toFixed(2)}
                         </div>
                     </div>
-                )}
 
-                {activeTab === 'predict' && (
-                    <div className="grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-3">
-                            <h3 className="text-sm font-semibold">Predicted Final CGPA (Difficulty Weighted)</h3>
-                            <p className="font-mono text-3xl font-bold text-primary">
-                                {difficultyPrediction.expected.toFixed(2)}
-                            </p>
-                            <p className="text-xs text-base-content/70">
-                                Projected range:{' '}
-                                <span className="font-mono font-semibold text-base-content">
-                                    {difficultyPrediction.low.toFixed(2)} – {difficultyPrediction.high.toFixed(2)}
-                                </span>{' '}
-                                across {remaining} remaining credits
-                                {currentSemStats.activeList.length > 0 &&
-                                    ` (includes ${currentSemStats.activeList.length} current semester probable grades)`}
-                                .
-                            </p>
-                            <div className="text-xs text-base-content/65 pt-2 border-t border-base-300 space-y-1">
-                                <div>
-                                    • Your adjusted performance baseline:{' '}
-                                    <strong className="font-mono">{difficultyPrediction.baseline.toFixed(2)}</strong>
-                                    {safeGpaCredits === 0 && ' (default estimate — mark completed courses to personalize)'}
-                                </div>
-                                <div>
-                                    • Future workload: <strong>{difficultyPrediction.hardRemaining}</strong> hard courses &amp;{' '}
-                                    <strong>{difficultyPrediction.easyRemaining}</strong> high-scoring GenEd/easy courses.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-2.5">
-                            <h3 className="text-sm font-semibold">Remaining Hard / Grade-Drop Risk Courses</h3>
-                            {remainingCourses.filter((c) => c.difficulty >= 4).length === 0 ? (
-                                <p className="text-xs text-base-content/70">
-                                    No hard courses left! Your remaining courses are moderate or high-scoring.
-                                </p>
-                            ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                    {remainingCourses
-                                        .filter((c) => c.difficulty >= 4)
-                                        .slice(0, 10)
-                                        .map((c) => {
-                                            const diff = getDifficultyLabel(c.difficulty);
-                                            return (
-                                                <span
-                                                    key={c.code}
-                                                    title={c.displayTitle}
-                                                    className={`badge badge-sm badge-soft font-mono gap-1 ${diff.tone}`}
-                                                >
-                                                    {c.displayCode}
-                                                    {c.hasLab ? ' · Lab' : ''}
-                                                </span>
-                                            );
-                                        })}
-                                </div>
-                            )}
-                            <p className="text-xs text-base-content/60 pt-1">
-                                Tip: Tough courses like <span className="font-mono">CSE221</span>,{' '}
-                                <span className="font-mono">CSE321</span>, <span className="font-mono">CSE331</span>,{' '}
-                                <span className="font-mono">CSE420</span>, and <span className="font-mono">MAT215</span> pair best with high-scoring courses like <span className="font-mono">CSE260</span>, <span className="font-mono">CSE370</span>, or 1 GenEd.
-                            </p>
+                    <div
+                        className="rounded-[16px] p-4"
+                        style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                    >
+                        <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Takeaway</div>
+                        <div className="text-sm font-medium mt-1 leading-snug">
+                            {currentSemStats.activeList.length === 0
+                                ? 'No courses selected yet.'
+                                : `${currentSemStats.activeList.length} courses · ${currentSemStats.curLabs} lab${currentSemStats.curLabs === 1 ? '' : 's'
+                                }`}
                         </div>
                     </div>
-                )}
+                </div>
+            </div>
 
-                {activeTab === 'retake' && (
-                    <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 className="text-sm font-semibold">Retake Impact Analyzer</h3>
-                                <p className="text-xs text-base-content/65">
-                                    Checks whether repeating lower-graded courses gives a meaningful CGPA boost.
-                                </p>
+            {currentSemStats.activeList.length > 0 && (
+                <div
+                    className="rounded-[16px] overflow-hidden"
+                    style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                >
+                    {currentSemStats.activeList.map((c, idx) => (
+                        <div
+                            key={c.code}
+                            className="group px-4 py-3 flex items-center justify-between gap-3"
+                            style={{
+                                borderTop: idx > 0 ? '1px solid var(--border)' : 'none',
+                            }}
+                        >
+                            <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
+                                <span
+                                    title={`Difficulty: ${getDifficultyText(c.difficulty)}`}
+                                    aria-label={`Difficulty: ${getDifficultyText(c.difficulty)}`}
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: getDifficultyColor(c.difficulty) }}
+                                />
+                                <span className="font-mono text-sm font-bold tracking-tight">
+                                    {c.displayCode}
+                                </span>
+                                <span className="text-sm font-normal truncate" style={{ color: 'var(--text)' }}>
+                                    {c.displayTitle}
+                                </span>
+                                <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                                    {c.credits} cr
+                                </span>
                             </div>
-                            <label className="flex items-center gap-2 text-xs">
-                                <span className="text-base-content/70">If retaken to:</span>
+
+                            <div className="flex items-center gap-2 shrink-0">
                                 <select
-                                    value={retakeTargetGrade}
-                                    onChange={(e) => setRetakeTargetGrade(e.target.value)}
-                                    className="select select-xs font-mono"
+                                    value={c.probableGrade}
+                                    onChange={(e) => onProbableGradeChange?.(c.code, e.target.value)}
+                                    aria-label={`Probable grade for ${c.displayCode}`}
+                                    className={`min-h-8 px-2.5 rounded-full border text-xs font-semibold tabular-nums cursor-pointer appearance-none text-center ${getGradePillClass(
+                                        c.probableGrade
+                                    )}`}
                                 >
-                                    {['A', 'A-', 'B+', 'B'].map((g) => (
+                                    {WHAT_IF_GRADES.map((g) => (
                                         <option key={g} value={g}>
                                             {g} ({GRADE_POINTS[g].toFixed(1)})
                                         </option>
                                     ))}
                                 </select>
-                            </label>
+                                <button
+                                    type="button"
+                                    onClick={() => onToggleCurrent?.(c)}
+                                    aria-label={`Remove ${c.displayCode}`}
+                                    title={`Remove ${c.displayCode}`}
+                                    className="min-w-11 min-h-11 sm:min-w-8 sm:min-h-8 flex items-center justify-center rounded-lg opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
+                                    style={{ color: 'var(--danger)' }}
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            <div className="pt-8 space-y-4" style={{ borderTop: '1px solid var(--border)' }}>
+                <div>
+                    <h3 className="text-[16px] font-semibold tracking-[-0.015em]">
+                        CGPA Tools
+                    </h3>
+                    <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        Plan ahead and see how your grades change your CGPA.
+                    </p>
+                </div>
+
+                <div
+                    role="group"
+                    aria-label="CGPA Tools"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-3"
+                >
+                    {TOOLS.map((tool) => {
+                        const isSelected = activeTool === tool.id;
+                        const teaser = teasers[tool.id];
+                        return (
+                            <button
+                                key={tool.id}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => setActiveTool(isSelected ? null : tool.id)}
+                                className="cf-card cf-card-interactive relative text-left p-4 flex flex-col justify-between gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                                style={{
+                                    backgroundColor: isSelected ? 'var(--accent-soft)' : 'var(--surface)',
+                                    border: isSelected ? '2px solid var(--accent)' : '1px solid var(--border)',
+                                    outlineColor: 'var(--accent)',
+                                }}
+                            >
+                                <div className="space-y-2.5">
+                                    <div
+                                        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                                        style={{
+                                            backgroundColor: 'var(--accent-soft)',
+                                            color: 'var(--accent)',
+                                        }}
+                                    >
+                                        <ToolIcon id={tool.id} />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <div className="text-sm font-semibold leading-snug">
+                                            {tool.label}
+                                        </div>
+                                        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                                            {tool.description}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    {teaser && (
+                                        <div className="text-xs font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
+                                            {teaser}
+                                        </div>
+                                    )}
+                                    {isSelected && (
+                                        <div
+                                            className="h-0.5 w-8 rounded-full"
+                                            style={{ backgroundColor: 'var(--accent)' }}
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                </div>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {activeTool === 'goal' && (
+                    <div
+                        className="cf-card p-6 space-y-4"
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                        <div className="flex flex-wrap items-center gap-3">
+                            <label className="text-sm font-medium">Target CGPA</label>
+                            <input
+                                type="number"
+                                min="0"
+                                max="4"
+                                step="0.05"
+                                value={target}
+                                onChange={(e) => setTarget(e.target.value)}
+                                className="input input-sm min-h-11 w-24 tabular-nums"
+                                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                            />
+                            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                                {goalBreakdown.status === 'active'
+                                    ? `Need ~${goalBreakdown.requiredAvg.toFixed(2)} average (${goalBreakdown.neededLetter}) across ${remaining} remaining credits.`
+                                    : goalBreakdown.message}
+                            </span>
                         </div>
 
-                        {safeGpaCredits === 0 ? (
-                            <p className="text-xs text-base-content/70">
-                                Mark your completed courses and grades first to analyze retake impact.
-                            </p>
-                        ) : retakeCandidates.length === 0 ? (
-                            <p className="text-xs text-success font-medium">
-                                All your graded courses are already at or above {retakeTargetGrade}. No retakes needed!
-                            </p>
-                        ) : (
-                            <>
-                                <div className="overflow-x-auto rounded-lg border border-base-300 bg-base-100">
-                                    <table className="table table-xs w-full">
-                                        <thead className="bg-base-200">
-                                            <tr>
-                                                <th>Course</th>
-                                                <th>Current</th>
-                                                <th>New CGPA</th>
-                                                <th>CGPA Bump</th>
-                                                <th>Recommendation</th>
+                        {goalBreakdown.status === 'active' && goalBreakdown.mixes.length > 0 && (
+                            <div className="rounded-xl overflow-x-auto" style={{ border: '1px solid var(--border)' }}>
+                                <table className="table w-full text-sm">
+                                    <thead>
+                                        <tr className="text-xs" style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+                                            <th>Grade mix</th>
+                                            <th className="text-right">Resulting CGPA</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {goalBreakdown.mixes.map((m, idx) => (
+                                            <tr
+                                                key={`${m.highGrade}-${m.highCount}-${m.lowGrade}-${m.lowCount}`}
+                                                style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}
+                                            >
+                                                <td>
+                                                    {m.highCount} × {m.highGrade} and {m.lowCount} × {m.lowGrade}
+                                                </td>
+                                                <td className="text-right font-semibold tabular-nums">
+                                                    {m.resultingCgpa.toFixed(2)}
+                                                </td>
                                             </tr>
-                                        </thead>
-                                        <tbody>
-                                            {retakeCandidates.slice(0, 6).map((item) => (
-                                                <tr key={item.code}>
-                                                    <td className="font-mono font-bold">
-                                                        {item.displayCode}
-                                                        <span className="block font-sans font-normal text-[11px] opacity-65">
-                                                            {item.displayTitle}
-                                                        </span>
-                                                    </td>
-                                                    <td className="font-mono text-error font-semibold">{item.grade}</td>
-                                                    <td className="font-mono">{item.newCgpa.toFixed(2)}</td>
-                                                    <td className="font-mono font-bold text-success">
-                                                        +{item.bump.toFixed(3)}
-                                                    </td>
-                                                    <td>
-                                                        <span className={`badge badge-xs badge-soft ${item.verdict.tone}`}>
-                                                            {item.verdict.label}
-                                                        </span>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2.5 pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+                            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>What if I earn</span>
+                            <select
+                                value={whatIfGrade}
+                                onChange={(e) => setWhatIfGrade(e.target.value)}
+                                aria-label="What-if grade"
+                                className="select select-sm min-h-11"
+                                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                            >
+                                {WHAT_IF_GRADES.map((g) => (
+                                    <option key={g} value={g}>
+                                        {g}
+                                    </option>
+                                ))}
+                            </select>
+                            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>in</span>
+                            <select
+                                value={semChoice}
+                                onChange={(e) => setSemChoice(e.target.value)}
+                                aria-label="What-if scope"
+                                className="select select-sm min-h-11"
+                                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                            >
+                                <option value="all">all remaining ({remaining} cr)</option>
+                                {perSemester.map((r) => (
+                                    <option key={r.id} value={r.id}>
+                                        {r.label} ({r.credits} cr)
+                                    </option>
+                                ))}
+                            </select>
+                            {whatIfCredits > 0 && (
+                                <span className="text-sm font-semibold tabular-nums ml-1">
+                                    → {projected.toFixed(2)} ({delta >= 0 ? '+' : ''}
+                                    {delta.toFixed(2)})
+                                </span>
+                            )}
+                        </div>
+
+                        {customMixResult && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-sm" style={{ borderTop: '1px solid var(--border)' }}>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    {['A', 'A-', 'B+', 'B'].map((gKey) => (
+                                        <label key={gKey} className="inline-flex items-center gap-1.5 text-xs">
+                                            <span className="font-medium">{gKey}</span>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                max={customMixResult.totalRem}
+                                                value={mixCounts[gKey] ?? 0}
+                                                onChange={(e) =>
+                                                    setMixCounts((prev) => ({
+                                                        ...prev,
+                                                        [gKey]: Math.max(
+                                                            0,
+                                                            parseInt(e.target.value || '0', 10)
+                                                        ),
+                                                    }))
+                                                }
+                                                className="input input-xs min-h-9 w-14 tabular-nums"
+                                                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                                            />
+                                        </label>
+                                    ))}
                                 </div>
-                                <p className="text-xs text-base-content/65">
-                                    {retakeCandidates[0].bump >= 0.04
-                                        ? `Repeating ${retakeCandidates[0].displayCode} (${retakeCandidates[0].grade} → ${retakeTargetGrade}) gives a strong +${retakeCandidates[0].bump.toFixed(2)} jump to ${retakeCandidates[0].newCgpa.toFixed(2)}.`
-                                        : `With ${safeGpaCredits} credits already completed, repeating your lowest course only raises CGPA by +${retakeCandidates[0].bump.toFixed(3)} — taking new upper-level courses is usually better value.`}
-                                </p>
-                            </>
+                                <div className="font-semibold tabular-nums">
+                                    Projected CGPA: {customMixResult.finalCgpa.toFixed(2)}
+                                </div>
+                            </div>
                         )}
                     </div>
                 )}
 
-                {activeTab === 'schedule' && (
-                    <div className="rounded-xl border border-base-300 bg-base-200/40 p-4 space-y-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 className="text-sm font-semibold">
-                                    Suggested Balanced Semester Combinations
-                                </h3>
-                                <p className="text-xs text-base-content/65">
-                                    Prioritizes prerequisite chains, paces GenEds (max 1/sem), and balances course difficulty &amp; labs (2 ideal, 3 doable).
-                                </p>
+                {activeTool === 'predict' && (
+                    <div
+                        className="cf-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                        <div>
+                            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                                Estimated final CGPA
                             </div>
-                            <div className="flex items-center gap-1.5 text-xs">
-                                <span className="text-base-content/70 mr-1">Courses:</span>
+                            <div className="text-[32px] font-bold tabular-nums mt-0.5">
+                                {difficultyPrediction.expected.toFixed(2)}
+                            </div>
+                        </div>
+                        <div className="text-sm tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            Expected range: {difficultyPrediction.low.toFixed(2)} –{' '}
+                            {difficultyPrediction.high.toFixed(2)}
+                        </div>
+                    </div>
+                )}
+
+                {activeTool === 'retake' && (
+                    <div
+                        className="cf-card p-6 space-y-4"
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                        <div className="flex items-center gap-2.5">
+                            <label className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                                Target grade if retaken
+                            </label>
+                            <select
+                                value={retakeTargetGrade}
+                                onChange={(e) => setRetakeTargetGrade(e.target.value)}
+                                className="select select-sm min-h-11"
+                                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                            >
+                                {['A', 'A-', 'B+', 'B'].map((g) => (
+                                    <option key={g} value={g}>
+                                        {g}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {retakeCandidates.length === 0 ? (
+                            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                                No courses below {retakeTargetGrade} with a retake gain.
+                            </p>
+                        ) : (
+                            <div className="rounded-xl overflow-x-auto" style={{ border: '1px solid var(--border)' }}>
+                                <table className="table w-full text-sm">
+                                    <thead>
+                                        <tr className="text-xs" style={{ borderBottom: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+                                            <th>Course</th>
+                                            <th>Grade</th>
+                                            <th className="text-right">New CGPA</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {retakeCandidates.slice(0, 5).map((item, idx) => (
+                                            <tr
+                                                key={item.code}
+                                                style={{ borderTop: idx > 0 ? '1px solid var(--border)' : 'none' }}
+                                            >
+                                                <td className="font-mono font-semibold">{item.displayCode}</td>
+                                                <td>{item.grade}</td>
+                                                <td className="text-right font-semibold tabular-nums">
+                                                    {item.newCgpa.toFixed(2)} (+{item.bump.toFixed(2)})
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {activeTool === 'schedule' && (
+                    <div
+                        className="cf-card p-6 space-y-4"
+                        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                                Courses per semester
+                            </span>
+                            <div
+                                className="inline-flex gap-1 p-0.5 rounded-lg"
+                                style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                            >
                                 {[3, 4, 5].map((n) => (
                                     <button
                                         key={n}
                                         type="button"
                                         onClick={() => setDesiredCoursesCount(n)}
-                                        className={`btn btn-xs font-mono ${desiredCoursesCount === n ? 'btn-primary' : 'btn-ghost'
-                                            }`}
+                                        className="min-h-10 px-3.5 rounded-md text-xs font-medium cursor-pointer"
+                                        style={{
+                                            backgroundColor: desiredCoursesCount === n ? 'var(--surface)' : 'transparent',
+                                            fontWeight: desiredCoursesCount === n ? 600 : 500,
+                                            color: desiredCoursesCount === n ? 'var(--text)' : 'var(--text-muted)',
+                                        }}
                                     >
-                                        {n} Courses
+                                        {n}
                                     </button>
                                 ))}
                             </div>
                         </div>
 
                         {rsStatus.isUpcoming && (
-                            <div className="rounded-xl border border-info/40 bg-info/10 px-3.5 py-3 text-xs space-y-1.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-bold text-info">
-                                        {rsStatus.isNextLikely
-                                            ? 'Your Next Semester Is Likely Residential Semester (RS)'
-                                            : 'Residential Semester (RS) Advisory'}
-                                    </span>
-                                    <span className="font-mono text-[11px] bg-base-100/80 border border-base-300 rounded-md px-2 py-0.5">
-                                        RS Courses: {rsStatus.rsCourseList.join(' + ')}
-                                    </span>
-                                </div>
-
-                                {!rsStatus.eng101ReadyOrDone && (
-                                    <p className="text-base-content/85">
-                                        <strong>Important:</strong> Finish <span className="font-mono font-bold">ENG101</span> before RS so you get <span className="font-mono font-bold">ENG102</span> in RS instead of being assigned <span className="font-mono font-bold">BU201</span>.
-                                    </p>
-                                )}
-
-                                <p className="text-warning font-medium">
-                                    Warning: RS seats sometimes get cancelled/rejected at the last moment. Below are backup campus combinations excluding RS courses — do <span className="underline">not</span> take <span className="font-mono font-bold">ENG102</span> on campus before RS, as doing <span className="font-mono font-bold">ENG102</span> on campus will force <span className="font-mono font-bold">BU201</span> into your RS semester.
-                                </p>
-                            </div>
+                            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                Residential Semester note: RS typically covers {rsStatus.rsCourseList.join(', ')}. Avoid taking ENG102 on campus before RS if you prefer ENG102 during RS.
+                            </p>
                         )}
 
                         {preThesisAdvice && (
-                            <div className="rounded-xl border border-primary/40 bg-primary/10 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <span className="font-mono font-bold text-primary mr-2">
-                                        {preThesisAdvice.code}
-                                    </span>
-                                    <span className="text-base-content/85">{preThesisAdvice.message}</span>
-                                </div>
-                                <span className="badge badge-xs badge-primary font-semibold">
-                                    {earnedCreditsTotal} Cr Earned
-                                </span>
-                            </div>
+                            <p className="text-xs font-medium">
+                                {preThesisAdvice.message}
+                            </p>
                         )}
 
-                        {balancedSuggestions.partialNote && (
-                            <p className="text-xs text-warning">{balancedSuggestions.partialNote}</p>
-                        )}
-
-                        {balancedSuggestions.combinations.length === 0 ? (
-                            <p className="text-xs text-base-content/70">
-                                No non-RS unlocked courses available right now (or all courses are already completed/in progress).
+                        {balancedSuggestions.length === 0 ? (
+                            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                                No additional unlocked courses available to combine right now.
                             </p>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                {balancedSuggestions.combinations.map((combo, idx) => (
+                            <div className="grid grid-cols-1 gap-4">
+                                {balancedSuggestions.map((combo) => (
                                     <div
-                                        key={`${combo.id}-${idx}`}
-                                        className="rounded-xl border border-base-300 bg-base-100 p-3.5 space-y-2.5 flex flex-col justify-between"
+                                        key={combo.id}
+                                        className="rounded-[16px] p-5 space-y-3"
+                                        style={{
+                                            backgroundColor: combo.isRecommended ? 'var(--accent-soft)' : 'var(--surface)',
+                                            border: combo.isRecommended ? '2px solid var(--accent)' : '1px solid var(--border)',
+                                        }}
                                     >
-                                        <div className="space-y-2">
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                                <span className="badge badge-xs badge-primary badge-soft font-semibold">
-                                                    Option {idx + 1}: {combo.tag}
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-sm font-semibold">
+                                                    {combo.optionTitle}
                                                 </span>
-                                                <span className="text-[11px] font-mono text-base-content/65">
-                                                    {combo.totalCredits} Cr · {combo.labBadge}
-                                                </span>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                                {combo.courses.map((c) => (
-                                                    <div
-                                                        key={c.code}
-                                                        className="rounded-lg border border-base-200 bg-base-200/35 px-2.5 py-1.5"
+                                                {combo.isRecommended && (
+                                                    <span
+                                                        className="px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                                                        style={{
+                                                            backgroundColor: 'var(--accent)',
+                                                            color: 'var(--accent-contrast)',
+                                                        }}
                                                     >
-                                                        <div className="font-mono font-bold text-xs text-primary truncate">
-                                                            {c.displayCode}
-                                                        </div>
-                                                        <div className="text-[11px] opacity-75 truncate mt-0.5">
-                                                            {c.displayTitle}
-                                                        </div>
-                                                        <div className="flex items-center justify-between text-[10px] opacity-60 mt-1">
-                                                            <span>{c.credits} Cr{c.isRetake ? ' · Retake' : ''}</span>
-                                                            <span>
-                                                                {c.hasLab ? 'Has Lab' : 'Theory'}
-                                                                {c.totalChainCount > 0 ? ` · Unlocks ${c.totalChainCount}` : ''}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                ))}
+                                                        Recommended
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 text-xs">
+                                                <span
+                                                    className="px-2.5 py-0.5 rounded-full font-medium tabular-nums"
+                                                    style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                                                >
+                                                    {combo.totalCredits} cr
+                                                </span>
+                                                <span
+                                                    className="px-2.5 py-0.5 rounded-full font-medium tabular-nums"
+                                                    style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                                                >
+                                                    {combo.labCount} lab{combo.labCount === 1 ? '' : 's'}
+                                                </span>
                                             </div>
                                         </div>
 
-                                        <p className="text-[11px] text-base-content/70 pt-2 border-t border-base-200">
-                                            {combo.reason}
-                                        </p>
+                                        <div className="flex flex-wrap gap-2">
+                                            {combo.courses.map((c) => (
+                                                <span
+                                                    key={c.code}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs"
+                                                    style={{ backgroundColor: 'var(--surface)', border: '1px solid var(--border)' }}
+                                                >
+                                                    <span
+                                                        className="w-1.5 h-1.5 rounded-full"
+                                                        style={{ backgroundColor: getDifficultyColor(c.difficulty) }}
+                                                        aria-hidden="true"
+                                                    />
+                                                    <span className="font-mono font-semibold">
+                                                        {c.displayCode}
+                                                    </span>
+                                                </span>
+                                            ))}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
                         )}
-
-                        {balancedSuggestions.hasGenEdBufferSaved && (
-                            <p className="text-[11px] text-base-content/60">
-                                GenEd pacing tip: Keeping GenEds to at most 1 per semester preserves easy buffer courses for semesters with heavier core/lab loads.
-                            </p>
-                        )}
                     </div>
                 )}
             </div>
-        </details>
+        </section>
     );
 }

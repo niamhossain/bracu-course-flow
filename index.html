@@ -1,21 +1,26 @@
 <!doctype html>
-<html lang="en" data-theme="cflow-dark">
+<html lang="en">
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BRAC CourseFlow | CSE Course Planner &amp; CGPA Tracker</title>
-  <meta name="description"
-    content="Plan your CSE degree: see prerequisites, unlock courses, track credits and calculate your CGPA." />
-  <meta name="theme-color" content="#1eb854" />
-
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="BRAC CourseFlow | CSE Course Planner" />
-  <meta property="og:description"
-    content="Interactive prerequisite map, credit tracker and CGPA calculator for CSE students." />
-  <meta property="og:image" content="/og-image.png" />
-  <meta name="twitter:card" content="summary_large_image" />
+  <title>BRACU Course Flow</title>
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('brac_courseflow_theme_name') || 'mint';
+        var savedMode = localStorage.getItem('brac_courseflow_theme_mode');
+        var mode = savedMode === 'light' || savedMode === 'dark'
+          ? savedMode
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        var validThemes = ['mint', 'ocean', 'violet', 'sunset', 'rose', 'graphite'];
+        var theme = validThemes.indexOf(savedTheme) !== -1 ? savedTheme : 'mint';
+        document.documentElement.setAttribute('data-theme', theme + '-' + mode);
+        document.documentElement.setAttribute('data-color-theme', theme);
+        document.documentElement.setAttribute('data-color-mode', mode);
+      } catch (e) { }
+    })();
+  </script>
 </head>
 
 <body>

@@ -3,7 +3,6 @@ import { GENED_STREAMS, GRADE_POINTS, SEMESTERS as CSE_SEMESTERS } from '../data
 import { CS_SEMESTERS, CS_CSE_ELECTIVES } from '../data/csData';
 import StatsHeader from './courseflow/StatsHeader';
 import FilterControls from './courseflow/FilterControls';
-import InspectorBar from './courseflow/InspectorBar';
 import SemesterRow from './courseflow/SemesterRow';
 import CgpaPlanner from './courseflow/CgpaPlanner';
 import { Search } from './Icons';
@@ -11,8 +10,8 @@ import { Search } from './Icons';
 export default function Cse({ program = 'CSE' }) {
     const isCS = program === 'CS';
     const STORAGE_KEY = isCS ? 'brac_courseflow_cs_v1' : 'brac_courseflow_cse_v1';
-    const GENED_STORAGE_KEY = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cse_gened_v1';
-    const ELECTIVE_STORAGE_KEY = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1';
+    const GENED_STORAGE_KEY = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cs_gened_v1';
+    const ELECTIVE_STORAGE_KEY = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cs_elective_v1';
     const CURRENT_STORAGE_KEY = isCS ? 'brac_courseflow_cs_current_v1' : 'brac_courseflow_cse_current_v1';
 
     const baseSemesters = isCS ? CS_SEMESTERS : CSE_SEMESTERS;
@@ -44,7 +43,6 @@ export default function Cse({ program = 'CSE' }) {
         }
     });
 
-    // { [courseCode]: 'A' } for courses currently being taken this semester
     const [currentCourses, setCurrentCourses] = useState(() => {
         try {
             const saved = localStorage.getItem(CURRENT_STORAGE_KEY);
@@ -62,7 +60,7 @@ export default function Cse({ program = 'CSE' }) {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(completed));
         } catch {
-            // Ignore storage quota errors
+            return;
         }
     }, [STORAGE_KEY, completed]);
 
@@ -70,7 +68,7 @@ export default function Cse({ program = 'CSE' }) {
         try {
             localStorage.setItem(GENED_STORAGE_KEY, JSON.stringify(genEdSelections));
         } catch {
-            // Ignore storage quota errors
+            return;
         }
     }, [GENED_STORAGE_KEY, genEdSelections]);
 
@@ -78,7 +76,7 @@ export default function Cse({ program = 'CSE' }) {
         try {
             localStorage.setItem(ELECTIVE_STORAGE_KEY, JSON.stringify(electiveSelections));
         } catch {
-            // Ignore storage quota errors
+            return;
         }
     }, [ELECTIVE_STORAGE_KEY, electiveSelections]);
 
@@ -86,7 +84,7 @@ export default function Cse({ program = 'CSE' }) {
         try {
             localStorage.setItem(CURRENT_STORAGE_KEY, JSON.stringify(currentCourses));
         } catch {
-            // Ignore storage quota errors
+            return;
         }
     }, [CURRENT_STORAGE_KEY, currentCourses]);
 
@@ -156,8 +154,7 @@ export default function Cse({ program = 'CSE' }) {
     }, []);
 
     const allCsElectiveCatalogText = useMemo(() => {
-        return CS_CSE_ELECTIVES
-            .map((item) => `${item.code} ${item.title}`)
+        return CS_CSE_ELECTIVES.map((item) => `${item.code} ${item.title}`)
             .join(' ')
             .toLowerCase();
     }, []);
@@ -300,7 +297,6 @@ export default function Cse({ program = 'CSE' }) {
                 return pruned;
             }
             next[course.code] = 'A';
-            // Remove from current semester if marked completed
             setCurrentCourses((prevCur) => {
                 if (!prevCur[course.code]) return prevCur;
                 const nextCur = { ...prevCur };
@@ -346,26 +342,6 @@ export default function Cse({ program = 'CSE' }) {
             setCurrentCourses((prevCur) => pruneInvalidCurrentCourses(prevCur, pruned));
             return pruned;
         });
-    };
-
-    const handlePrint = () => {
-        const root = document.documentElement;
-        const previous = root.getAttribute('data-theme');
-        const restore = () => {
-            if (previous) root.setAttribute('data-theme', previous);
-            window.removeEventListener('afterprint', restore);
-        };
-        window.addEventListener('afterprint', restore);
-        root.setAttribute('data-theme', 'cflow-light');
-        setTimeout(() => window.print(), 50);
-    };
-
-    const resetProgress = () => {
-        setCompleted({});
-        setGenEdSelections({});
-        setElectiveSelections({});
-        setCurrentCourses({});
-        setFocusedCode(null);
     };
 
     const stats = useMemo(() => {
@@ -456,86 +432,69 @@ export default function Cse({ program = 'CSE' }) {
         return true;
     };
 
-    const rawActiveCourse = focusedCode ? courseMap[focusedCode] : null;
-    const activeCourse = rawActiveCourse
-        ? {
-            ...rawActiveCourse,
-            code:
-                electiveSelections[rawActiveCourse.code]?.code ||
-                genEdSelections[rawActiveCourse.code]?.code ||
-                rawActiveCourse.code,
-            title:
-                electiveSelections[rawActiveCourse.code]?.title || rawActiveCourse.title,
-        }
-        : null;
-
-    const activeMissingHp = rawActiveCourse
-        ? rawActiveCourse.hp.filter((reqCode) => !isCoursePassed(reqCode))
-        : [];
-
     const visibleCount = semesters.reduce(
         (n, s) => n + s.courses.filter(matchesFilter).length,
         0
     );
 
     return (
-        <section className="max-w-7xl mx-auto px-4 py-8 space-y-5">
-            <StatsHeader
-                department={program}
-                combination="ENG091 + MAT092 Combination"
-                title={
-                    isCS
-                        ? 'Computer Science Course Sequence'
-                        : 'Computer Science & Engineering Course Sequence'
-                }
-                stats={stats}
-                onPrint={handlePrint}
-            />
+        <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-8">
+                    <CgpaPlanner
+                        gpaCredits={stats.gpaCredits}
+                        qualityPoints={stats.totalQualityPoints}
+                        semesters={semesters}
+                        completed={completed}
+                        currentCourses={currentCourses}
+                        onToggleCurrent={toggleCurrentCourse}
+                        onProbableGradeChange={updateProbableGrade}
+                        genEdSelections={genEdSelections}
+                        electiveSelections={electiveSelections}
+                        program={program}
+                    />
+                </div>
 
-            <CgpaPlanner
-                gpaCredits={stats.gpaCredits}
-                qualityPoints={stats.totalQualityPoints}
-                semesters={semesters}
-                completed={completed}
-                currentCourses={currentCourses}
-                onToggleCurrent={toggleCurrentCourse}
-                onProbableGradeChange={updateProbableGrade}
-                genEdSelections={genEdSelections}
-                electiveSelections={electiveSelections}
-            />
+                <div className="lg:col-span-4 order-first lg:order-last">
+                    <StatsHeader
+                        department={program}
+                        combination="ENG091 + MAT092 Combination"
+                        title={
+                            isCS
+                                ? 'Computer Science Course Sequence'
+                                : 'Computer Science & Engineering Course Sequence'
+                        }
+                        stats={stats}
+                    />
+                </div>
+            </div>
 
             <FilterControls
                 filterMode={filterMode}
                 setFilterMode={setFilterMode}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
-                hasProgress={
-                    Object.keys(completed).length > 0 ||
-                    Object.keys(genEdSelections).length > 0 ||
-                    Object.keys(electiveSelections).length > 0 ||
-                    Object.keys(currentCourses).length > 0
-                }
-                onReset={resetProgress}
-            />
-
-            <InspectorBar
-                activeCourse={activeCourse}
-                missingHp={activeMissingHp}
-                unlocks={rawActiveCourse ? unlocksMap[rawActiveCourse.code] : null}
-                onClear={() => setFocusedCode(null)}
             />
 
             {visibleCount === 0 && (
-                <div className="bg-base-100/90 border border-dashed border-base-300 rounded-2xl p-10 text-center space-y-3 fade-up">
-                    <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center">
-                        <Search className="w-6 h-6" />
+                <div className="cf-card p-10 text-center space-y-3">
+                    <div
+                        className="mx-auto w-10 h-10 rounded-full flex items-center justify-center"
+                        style={{ backgroundColor: 'var(--surface-2)' }}
+                    >
+                        <Search className="w-5 h-5 opacity-70" />
                     </div>
-                    <h2 className="font-bold text-lg">No courses found</h2>
-                    <p className="text-sm text-base-content/65">
-                        Nothing matches your current search or filter. Try a different keyword or show all courses.
+                    <h2 className="font-semibold text-[16px]">No courses match</h2>
+                    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                        Try clearing your search or switching the filter.
                     </p>
                     <button
-                        className="btn btn-primary btn-sm"
+                        type="button"
+                        className="min-h-11 px-4 rounded-xl text-sm font-semibold cursor-pointer"
+                        style={{
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--accent-contrast)',
+                        }}
                         onClick={() => {
                             setSearchQuery('');
                             setFilterMode('all');
@@ -569,6 +528,6 @@ export default function Cse({ program = 'CSE' }) {
                     />
                 ))}
             </div>
-        </section>
+        </div>
     );
 }

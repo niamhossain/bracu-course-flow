@@ -1,179 +1,342 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Sun, Moon, Dots } from './Icons';
 
-const THEME_STORAGE_KEY = 'brac_courseflow_theme';
-const DARK = 'cflow-dark';
-const LIGHT = 'cflow-light';
+const THEME_NAME_KEY = 'brac_courseflow_theme_name';
+const THEME_MODE_KEY = 'brac_courseflow_theme_mode';
 
-const Navbar = ({ program = 'CSE', onProgramChange, onOpenImport, onResetAll, effectsOn, onToggleEffects }) => {
-    const [confirmOpen, setConfirmOpen] = useState(false);
+const PALETTES = [
+    { id: 'mint', label: 'Mint', swatch: '#16a34a' },
+    { id: 'ocean', label: 'Ocean', swatch: '#2563eb' },
+    { id: 'violet', label: 'Violet', swatch: '#7c3aed' },
+    { id: 'sunset', label: 'Sunset', swatch: '#ea580c' },
+    { id: 'rose', label: 'Rose', swatch: '#e11d48' },
+    { id: 'graphite', label: 'Graphite', swatch: '#18181b' },
+];
 
-    const [theme, setTheme] = useState(() => {
+export default function Navbar({
+    program,
+    onProgramChange,
+    onOpenImport,
+    onPrint,
+    onResetAll,
+    effectsOn,
+    onToggleEffects,
+}) {
+    const [colorTheme, setColorTheme] = useState(() => {
         try {
-            const saved = localStorage.getItem(THEME_STORAGE_KEY);
-            return saved === LIGHT || saved === 'emerald' ? LIGHT : DARK;
+            const saved = localStorage.getItem(THEME_NAME_KEY);
+            if (PALETTES.some((p) => p.id === saved)) return saved;
         } catch {
-            return DARK;
+            return 'mint';
         }
+        return 'mint';
     });
 
-    useEffect(() => {
-        document.documentElement.setAttribute('data-theme', theme);
+    const [mode, setMode] = useState(() => {
         try {
-            localStorage.setItem(THEME_STORAGE_KEY, theme);
+            const saved = localStorage.getItem(THEME_MODE_KEY);
+            if (saved === 'light' || saved === 'dark') return saved;
         } catch {
-            // Ignore storage errors
+            return 'light';
         }
-    }, [theme]);
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    });
 
-    const handleToggle = (e) => {
-        setTheme(e.target.checked ? LIGHT : DARK);
-    };
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [confirmReset, setConfirmReset] = useState(false);
 
-    const handleConfirmReset = () => {
-        if (onResetAll) onResetAll();
-        setConfirmOpen(false);
-    };
+    const menuRef = useRef(null);
 
-    const ProgramToggle = ({ fullWidth = false }) => (
-        <div
-            role="group"
-            aria-label="Select degree program"
-            className={`inline-flex p-1 rounded-xl bg-base-200 border border-base-300 ${fullWidth ? 'w-full' : ''
-                }`}
-        >
-            {['CSE', 'CS'].map((prog) => (
-                <button
-                    key={prog}
-                    type="button"
-                    aria-pressed={program === prog}
-                    onClick={() => onProgramChange(prog)}
-                    className={`${fullWidth ? 'flex-1 py-1.5' : 'px-4 py-1'
-                        } rounded-lg text-xs sm:text-sm font-mono font-bold transition-all cursor-pointer ${program === prog
-                            ? 'bg-primary text-primary-content shadow-xs'
-                            : 'text-base-content/70 hover:text-base-content'
-                        }`}
-                >
-                    {prog}
-                </button>
-            ))}
-        </div>
-    );
+    useEffect(() => {
+        const combined = `${colorTheme}-${mode}`;
+        document.documentElement.setAttribute('data-theme', combined);
+        document.documentElement.setAttribute('data-color-theme', colorTheme);
+        document.documentElement.setAttribute('data-color-mode', mode);
+        try {
+            localStorage.setItem(THEME_NAME_KEY, colorTheme);
+            localStorage.setItem(THEME_MODE_KEY, mode);
+        } catch {
+            return;
+        }
+    }, [colorTheme, mode]);
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const handleOutside = (e) => {
+            if (menuRef.current && !menuRef.current.contains(e.target)) {
+                setMenuOpen(false);
+            }
+        };
+        const handleEscape = (e) => {
+            if (e.key === 'Escape') setMenuOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutside);
+        document.addEventListener('keydown', handleEscape);
+        return () => {
+            document.removeEventListener('mousedown', handleOutside);
+            document.removeEventListener('keydown', handleEscape);
+        };
+    }, [menuOpen]);
+
+    const isDark = mode === 'dark';
 
     return (
-        <>
-            <header className="print:hidden sticky top-0 z-50 border-b border-base-300/70 bg-base-100/85 backdrop-blur-md">
-                <div className="max-w-7xl mx-auto px-3 sm:px-4">
-                    {/* Primary Row */}
-                    <nav className="flex items-center justify-between gap-2 min-h-14 sm:min-h-16">
-                        <a href="/" className="flex items-center shrink-0">
-                            <img
-                                src="./logo.png"
-                                alt="BRAC-COURSEFLOW"
-                                className={`h-8 sm:h-11 w-auto object-contain transition-all duration-200 ${theme === DARK ? 'invert hue-rotate-180 brightness-110' : ''
-                                    }`}
-                            />
-                        </a>
-
-                        {/* Desktop: CSE / CS Switcher centered */}
-                        {onProgramChange && (
-                            <div className="hidden md:flex items-center justify-center">
-                                <ProgramToggle />
-                            </div>
-                        )}
-
-                        {/* Actions: Import PDF, Reset, FX, Theme */}
-                        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                            {onOpenImport && (
-                                <button
-                                    type="button"
-                                    onClick={onOpenImport}
-                                    title="Auto-fill courses from your BRACU Grade Sheet PDF"
-                                    className="btn btn-xs sm:btn-sm btn-outline btn-primary px-2.5 sm:px-3"
-                                >
-                                    Import PDF
-                                </button>
-                            )}
-                            {onResetAll && (
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmOpen(true)}
-                                    title="Reset all saved course progress"
-                                    className="btn btn-xs sm:btn-sm btn-ghost text-error hover:bg-error/10 px-2 sm:px-3"
-                                >
-                                    Reset
-                                </button>
-                            )}
-                            {onToggleEffects && (
-                                <button
-                                    type="button"
-                                    onClick={onToggleEffects}
-                                    aria-pressed={effectsOn}
-                                    aria-label="Toggle background animation"
-                                    title={effectsOn ? 'Turn off background animation' : 'Turn on background animation'}
-                                    className="btn btn-ghost btn-circle btn-xs sm:btn-sm"
-                                >
-                                    <Dots className={`w-4 h-4 sm:w-5 sm:h-5 ${effectsOn ? 'text-primary' : 'opacity-50'}`} />
-                                </button>
-                            )}
-                            <label
-                                className="btn btn-ghost btn-circle btn-xs sm:btn-sm swap swap-rotate"
-                                title={theme === LIGHT ? 'Switch to dark theme' : 'Switch to light theme'}
-                            >
-                                <input
-                                    type="checkbox"
-                                    checked={theme === LIGHT}
-                                    onChange={handleToggle}
-                                    aria-label="Toggle between dark and light theme"
-                                />
-                                <Sun className="swap-on w-4 h-4 sm:w-5 sm:h-5" />
-                                <Moon className="swap-off w-4 h-4 sm:w-5 sm:h-5" />
-                            </label>
-                        </div>
-                    </nav>
-
-                    {/* Mobile Sub-Row: Full-width CSE / CS Switcher visible immediately */}
-                    {onProgramChange && (
-                        <div className="md:hidden pb-2.5">
-                            <ProgramToggle fullWidth />
-                        </div>
-                    )}
+        <header
+            className="print:hidden sticky top-0 z-40 backdrop-blur-md"
+            style={{
+                backgroundColor: isDark ? 'rgba(22, 28, 25, 0.84)' : 'rgba(255, 255, 255, 0.84)',
+                borderBottom: '1px solid var(--border)',
+            }}
+        >
+            <div className="max-w-[960px] mx-auto px-4 sm:px-6 min-h-14 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: 'var(--accent)' }}
+                        aria-hidden="true"
+                    />
+                    <span className="font-semibold text-[16px] tracking-[-0.015em] truncate">
+                        BRACU Course Flow
+                    </span>
                 </div>
-            </header>
 
-            {confirmOpen && (
-                <dialog open className="modal modal-open">
-                    <div className="modal-box border border-base-300 bg-base-100 text-base-content max-w-sm">
-                        <h3 className="font-bold text-lg">Reset all data?</h3>
-                        <p className="py-3 text-sm text-base-content/75">
-                            Do you want to delete all your saved progress, grades, GenEd, and Elective selections for both CSE and CS? This cannot be undone.
-                        </p>
-                        <div className="modal-action">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <div
+                        role="group"
+                        aria-label="Degree program"
+                        className="inline-flex p-0.5 rounded-lg"
+                        style={{ backgroundColor: 'var(--surface-2)', border: '1px solid var(--border)' }}
+                    >
+                        {['CSE', 'CS'].map((item) => {
+                            const active = program === item;
+                            return (
+                                <button
+                                    key={item}
+                                    type="button"
+                                    onClick={() => onProgramChange(item)}
+                                    aria-pressed={active}
+                                    className="min-h-9 px-3 rounded-md text-xs font-semibold cursor-pointer"
+                                    style={{
+                                        backgroundColor: active ? 'var(--surface)' : 'transparent',
+                                        color: active ? 'var(--text)' : 'var(--text-muted)',
+                                    }}
+                                >
+                                    {item}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={onOpenImport}
+                        className="min-h-11 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        style={{
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                            border: '1px solid var(--border)',
+                        }}
+                    >
+                        <svg
+                            className="w-3.5 h-3.5 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                        >
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="17 8 12 3 7 8" />
+                            <line x1="12" x2="12" y1="3" y2="15" />
+                        </svg>
+                        <span>Import gradesheet</span>
+                    </button>
+
+                    {!confirmReset ? (
+                        <button
+                            type="button"
+                            onClick={() => setConfirmReset(true)}
+                            className="min-h-11 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                            style={{
+                                backgroundColor: 'var(--surface)',
+                                color: 'var(--danger)',
+                                border: '1px solid var(--border)',
+                            }}
+                        >
+                            <svg
+                                className="w-3.5 h-3.5 shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                            >
+                                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                <path d="M3 3v5h5" />
+                            </svg>
+                            <span>Reset</span>
+                        </button>
+                    ) : (
+                        <div
+                            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg"
+                            style={{
+                                backgroundColor: 'var(--surface)',
+                                border: '1px solid var(--danger)',
+                            }}
+                        >
+                            <span className="text-xs font-medium px-1" style={{ color: 'var(--danger)' }}>
+                                Reset?
+                            </span>
                             <button
                                 type="button"
-                                onClick={() => setConfirmOpen(false)}
-                                className="btn btn-sm btn-ghost"
+                                onClick={() => {
+                                    setConfirmReset(false);
+                                    onResetAll();
+                                }}
+                                className="min-h-9 px-2.5 rounded-md text-xs font-semibold cursor-pointer"
+                                style={{ backgroundColor: 'var(--danger)', color: '#ffffff' }}
+                            >
+                                Yes
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setConfirmReset(false)}
+                                className="min-h-9 px-2.5 rounded-md text-xs font-medium cursor-pointer"
+                                style={{ backgroundColor: 'var(--surface-2)', color: 'var(--text)' }}
                             >
                                 Cancel
                             </button>
-                            <button
-                                type="button"
-                                onClick={handleConfirmReset}
-                                className="btn btn-sm btn-error"
-                            >
-                                Yes, delete all
-                            </button>
                         </div>
-                    </div>
-                    <form method="dialog" className="modal-backdrop bg-black/50">
-                        <button type="button" onClick={() => setConfirmOpen(false)}>
-                            close
-                        </button>
-                    </form>
-                </dialog>
-            )}
-        </>
-    );
-};
+                    )}
 
-export default Navbar;
+                    <div ref={menuRef} className="relative">
+                        <button
+                            type="button"
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            aria-label="More options"
+                            onClick={() => setMenuOpen((prev) => !prev)}
+                            className="min-w-11 min-h-11 px-3 flex items-center justify-center rounded-lg text-base font-semibold cursor-pointer"
+                            style={{
+                                backgroundColor: menuOpen ? 'var(--accent-soft)' : 'var(--surface)',
+                                border: '1px solid var(--border)',
+                                color: menuOpen ? 'var(--accent)' : 'var(--text)',
+                            }}
+                        >
+                            •••
+                        </button>
+
+                        {menuOpen && (
+                            <div
+                                role="menu"
+                                aria-label="Appearance and actions"
+                                className="cf-card absolute right-0 mt-2 w-64 p-4 space-y-3.5 z-50"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                                        Theme
+                                    </span>
+                                    <span className="text-xs font-medium capitalize">
+                                        {colorTheme}
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-6 gap-2">
+                                    {PALETTES.map((p) => {
+                                        const selected = colorTheme === p.id;
+                                        return (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                aria-label={`${p.label} theme`}
+                                                title={p.label}
+                                                onClick={() => setColorTheme(p.id)}
+                                                className="min-w-8 min-h-8 w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+                                                style={{
+                                                    backgroundColor: p.swatch,
+                                                    outline: selected ? '2px solid var(--accent)' : 'none',
+                                                    outlineOffset: '2px',
+                                                    boxShadow: selected ? '0 0 0 2px var(--surface)' : 'none',
+                                                }}
+                                            />
+                                        );
+                                    })}
+                                </div>
+
+                                <div
+                                    className="pt-3 flex items-center justify-between gap-2"
+                                    style={{ borderTop: '1px solid var(--border)' }}
+                                >
+                                    <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                                        Mode
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMode(isDark ? 'light' : 'dark')}
+                                        className="min-h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                        style={{
+                                            backgroundColor: 'var(--surface-2)',
+                                            border: '1px solid var(--border)',
+                                            color: 'var(--text)',
+                                        }}
+                                    >
+                                        {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                                        <span>{isDark ? 'Light' : 'Dark'}</span>
+                                    </button>
+                                </div>
+
+                                {onToggleEffects && (
+                                    <div
+                                        className="pt-3 flex items-center justify-between gap-2"
+                                        style={{ borderTop: '1px solid var(--border)' }}
+                                    >
+                                        <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                                            Falling dots
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={onToggleEffects}
+                                            aria-pressed={effectsOn}
+                                            className="min-h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                            style={{
+                                                backgroundColor: effectsOn ? 'var(--accent-soft)' : 'var(--surface-2)',
+                                                border: '1px solid var(--border)',
+                                                color: effectsOn ? 'var(--accent)' : 'var(--text-muted)',
+                                            }}
+                                        >
+                                            <Dots className="w-3.5 h-3.5" />
+                                            <span>{effectsOn ? 'On' : 'Off'}</span>
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div className="pt-3" style={{ borderTop: '1px solid var(--border)' }}>
+                                    <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                            setMenuOpen(false);
+                                            if (onPrint) onPrint();
+                                            else window.print();
+                                        }}
+                                        className="w-full min-h-10 px-3 rounded-lg text-left text-xs font-semibold cursor-pointer"
+                                        style={{
+                                            backgroundColor: 'var(--surface-2)',
+                                            color: 'var(--text)',
+                                        }}
+                                    >
+                                        Save as PDF
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        </header>
+    );
+}
