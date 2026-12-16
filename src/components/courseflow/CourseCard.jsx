@@ -48,7 +48,7 @@ export default function CourseCard({
     }, [menuOpen]);
 
     const failed = grade === 'F';
-    const catStyle = CATEGORY_STYLES[course.category];
+    const catStyle = CATEGORY_STYLES[course.category] || CATEGORY_STYLES['program-core'];
     const isGenEdSlot = Boolean(course.isGenEdSlot);
     const isElectiveSlot = Boolean(course.isElectiveSlot);
 
@@ -89,7 +89,6 @@ export default function CourseCard({
         relationRing = 'ring-2 ring-success';
     else if (relation === 'dimmed') relationRing = 'opacity-35';
 
-    // --- GenEd Stream Availability Logic ---
     const getOtherStreamCounts = () => {
         const counts = { stream2: 0, stream3: 0, stream4: 0, stream5: 0, external: 0 };
         Object.entries(allGenEdSelections).forEach(([slotId, val]) => {
@@ -154,7 +153,6 @@ export default function CourseCard({
         return getStreamAvailability(streamKey);
     };
 
-    // --- CS Elective Availability Logic ---
     const getOutsideCseElectiveAvailability = () => {
         const otherEntries = Object.entries(allElectiveSelections).filter(
             ([slotId, val]) => slotId !== course.code && Boolean(val?.code)
@@ -345,7 +343,6 @@ export default function CourseCard({
                 className={`absolute left-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${accentBar}`}
             />
 
-            {/* Top Row: Code + Status */}
             <div>
                 <div className="flex items-start justify-between gap-2">
                     <div>
@@ -423,7 +420,6 @@ export default function CourseCard({
                     </div>
                 </div>
 
-                {/* GenEd Stream & Course Dropdown Selector */}
                 {isGenEdSlot && (
                     <div ref={dropdownRef} className="relative mt-2" onClick={(e) => e.stopPropagation()}>
                         {customMode ? (
@@ -516,8 +512,8 @@ export default function CourseCard({
                                                                 : ''
                                                         }
                                                         className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md flex items-center justify-between ${streamStatus.disabled
-                                                                ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
-                                                                : 'bg-base-200/70 text-base-content/70'
+                                                            ? 'bg-base-200/40 text-base-content/40 cursor-not-allowed'
+                                                            : 'bg-base-200/70 text-base-content/70'
                                                             }`}
                                                     >
                                                         <span className="truncate">
@@ -559,10 +555,10 @@ export default function CourseCard({
                                                                         );
                                                                     }}
                                                                     className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
-                                                                            ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
-                                                                            : isCurrent
-                                                                                ? 'bg-primary text-primary-content font-bold cursor-pointer'
-                                                                                : 'hover:bg-base-200 cursor-pointer'
+                                                                        ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                        : isCurrent
+                                                                            ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                            : 'hover:bg-base-200 cursor-pointer'
                                                                         }`}
                                                                 >
                                                                     <span>{optCode}</span>
@@ -592,8 +588,8 @@ export default function CourseCard({
                                                     setCustomMode(true);
                                                 }}
                                                 className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalGenEdAvailability.disabled
-                                                        ? 'opacity-40 text-base-content/50 cursor-not-allowed'
-                                                        : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
@@ -609,7 +605,6 @@ export default function CourseCard({
                     </div>
                 )}
 
-                {/* CS Elective Dropdown Selector */}
                 {isElectiveSlot && (
                     <div ref={dropdownRef} className="relative mt-2" onClick={(e) => e.stopPropagation()}>
                         {customMode ? (
@@ -698,7 +693,6 @@ export default function CourseCard({
                                             </button>
                                         )}
 
-                                        {/* Active CSE Electives */}
                                         <div>
                                             <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md bg-base-200/70 text-base-content/70 flex items-center justify-between">
                                                 <span>CSE Electives (Active)</span>
@@ -733,10 +727,10 @@ export default function CourseCard({
                                                                 handlePickCseElective(item);
                                                             }}
                                                             className={`px-2 py-1 rounded-md text-left font-mono text-[11px] flex items-center justify-between transition-colors ${disabled
-                                                                    ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
-                                                                    : isCurrent
-                                                                        ? 'bg-primary text-primary-content font-bold cursor-pointer'
-                                                                        : 'hover:bg-base-200 cursor-pointer'
+                                                                ? 'opacity-40 bg-base-200/50 text-base-content/50 cursor-not-allowed'
+                                                                : isCurrent
+                                                                    ? 'bg-primary text-primary-content font-bold cursor-pointer'
+                                                                    : 'hover:bg-base-200 cursor-pointer'
                                                                 }`}
                                                         >
                                                             <span>{item.code}</span>
@@ -749,7 +743,6 @@ export default function CourseCard({
                                             </div>
                                         </div>
 
-                                        {/* Outside CSE Department Custom Elective */}
                                         <div className="pt-1 border-t border-base-200">
                                             <button
                                                 type="button"
@@ -765,8 +758,8 @@ export default function CourseCard({
                                                     setCustomMode(true);
                                                 }}
                                                 className={`w-full text-left px-2 py-1.5 rounded-md font-medium flex items-center justify-between ${externalElectiveAvailability.disabled
-                                                        ? 'opacity-40 text-base-content/50 cursor-not-allowed'
-                                                        : 'text-primary hover:bg-primary/10 cursor-pointer'
+                                                    ? 'opacity-40 text-base-content/50 cursor-not-allowed'
+                                                    : 'text-primary hover:bg-primary/10 cursor-pointer'
                                                     }`}
                                             >
                                                 <span>+ Outside CSE Elective...</span>
@@ -776,7 +769,6 @@ export default function CourseCard({
                                             </button>
                                         </div>
 
-                                        {/* Inactive CSE Electives (Shown at bottom, unselectable) */}
                                         <div className="pt-1 border-t border-base-200">
                                             <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md bg-base-200/40 text-base-content/45 flex items-center justify-between">
                                                 <span>CSE Electives (Inactive)</span>
@@ -806,7 +798,6 @@ export default function CourseCard({
                 )}
             </div>
 
-            {/* Bottom Row: Exact HP | SP Line + Grade Selector */}
             <div className="mt-3 pt-2 border-t border-current/10 flex items-center justify-between gap-2 text-[11px]">
                 <div
                     className="truncate font-mono opacity-85"
