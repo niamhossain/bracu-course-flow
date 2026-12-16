@@ -5,6 +5,7 @@ import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import FallingDots from './components/FallingDots'
 import GradeSheetModal from './components/GradeSheetModal'
+import { applyImpliedCompletedCourses } from './utils/impliedCourses'
 
 const FX_STORAGE_KEY = 'brac_courseflow_bg_fx'
 const PROGRAM_STORAGE_KEY = 'brac_courseflow_program'
@@ -38,7 +39,7 @@ function App() {
       const saved = localStorage.getItem(FX_STORAGE_KEY)
       if (saved) return saved === 'on'
     } catch {
-      // Ignore storage errors
+      return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     }
     return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   })
@@ -48,7 +49,7 @@ function App() {
     try {
       localStorage.setItem(PROGRAM_STORAGE_KEY, nextProgram)
     } catch {
-      // Ignore storage errors
+      return
     }
   }
 
@@ -56,27 +57,33 @@ function App() {
     try {
       ALL_PROGRESS_KEYS.forEach((k) => localStorage.removeItem(k))
     } catch {
-      // Ignore storage errors
+      setResetKey((prev) => prev + 1)
+      return
     }
     setResetKey((prev) => prev + 1)
   }
 
   const handleImportGradeSheet = (parsed) => {
-    const isCS = parsed.program === 'CS'
+    const resolvedProgram = parsed?.program === 'CS' ? 'CS' : 'CSE'
+    const isCS = resolvedProgram === 'CS'
     const storageKey = isCS ? 'brac_courseflow_cs_v1' : 'brac_courseflow_cse_v1'
     const genEdKey = isCS ? 'brac_courseflow_cs_gened_v1' : 'brac_courseflow_cse_gened_v1'
     const electiveKey = isCS ? 'brac_courseflow_cs_elective_v1' : 'brac_courseflow_cse_elective_v1'
 
+    const resolvedCompleted = applyImpliedCompletedCourses(parsed?.completed || {})
+
     try {
-      localStorage.setItem(storageKey, JSON.stringify(parsed.completed))
-      localStorage.setItem(genEdKey, JSON.stringify(parsed.genEdSelections))
-      localStorage.setItem(electiveKey, JSON.stringify(parsed.electiveSelections))
-      localStorage.setItem(PROGRAM_STORAGE_KEY, parsed.program)
+      localStorage.setItem(storageKey, JSON.stringify(resolvedCompleted))
+      localStorage.setItem(genEdKey, JSON.stringify(parsed?.genEdSelections || {}))
+      localStorage.setItem(electiveKey, JSON.stringify(parsed?.electiveSelections || {}))
+      localStorage.setItem(PROGRAM_STORAGE_KEY, resolvedProgram)
     } catch {
-      // Ignore storage errors
+      setProgram(resolvedProgram)
+      setResetKey((prev) => prev + 1)
+      return
     }
 
-    setProgram(parsed.program)
+    setProgram(resolvedProgram)
     setResetKey((prev) => prev + 1)
   }
 
@@ -86,7 +93,7 @@ function App() {
       try {
         localStorage.setItem(FX_STORAGE_KEY, next ? 'on' : 'off')
       } catch {
-        // Ignore storage errors
+        return next
       }
       return next
     })
